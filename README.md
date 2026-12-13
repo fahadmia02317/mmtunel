@@ -277,6 +277,131 @@ Notes:
 
 Public mode proxies to a reachable `target_url`. That cannot reach an app on your own machine: the preview server sits on the public internet, your localhost sits behind NAT and a firewall, and SSRF rules block private targets by design. Localhost mode solves this with a tiny outbound bridge client that you run on your own machine. No package installation is needed: the bridge is a single file using only the Node.js or Python 3 standard library you already have.
 
+### TL;DR
+
+1. Start your local app (for example on port 3000).
+2. Call `POST /api/temp-preview` with `mode: "localhost"` and your `local_port`.
+3. Run the returned `bridge_command` on your machine.
+4. Open the returned `preview_url`. It lives for 300 seconds.
+
+### Step 1: Start your local app
+
+Start whatever you want to expose. The repo includes a demo app for trying the flow:
+
+```bash
+node demo-localhost/server.js
+# demo localhost app listening on http://127.0.0.1:3000
+```
+
+Verify it locally first:
+
+```bash
+curl http://localhost:3000/health
+curl http://localhost:3000/api/info
+```
+
+### Step 2: Create a localhost preview via the API
+
+```bash
+curl -X POST https://p.meldrixai.xyz/api/temp-preview \
+  -H "Authorization: Bearer YOUR_MELDRIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"mode":"localhost","local_port":3000,"ttl_seconds":300}'
+```
+
+A `201` response includes `preview_url`, `subdomain`, `expires_at`, `mode: "localhost"`, `local_port`, a one-time `bridge_token`, and ready-made `bridge_command` / `bridge_command_python` strings with your id and token filled in. Save the whole response.
+
+### Step 3: Run the bridge on your machine
+
+Run the `bridge_command` from the response:
+
+```bash
+curl -fsSL https://p.meldrixai.xyz/bridge.js -o bridge.js
+node bridge.js --server https://p.meldrixai.xyz --id pv-xxxxxxxx --token YOUR_BRIDGE_TOKEN --port 3000
+```
+
+No Node.js? The Python bridge speaks the identical protocol:
+
+```bash
+curl -fsSL https://p.meldrixai.xyz/bridge.py -o bridge.py
+python3 bridge.py --server https://p.meldrixai.xyz --id pv-xxxxxxxx --token YOUR_BRIDGE_TOKEN --port 3000
+```
+
+Expected output:
+
+```
+Meldrix localhost bridge connected
+  preview id : pv-xxxxxxxx
+  forwarding : http://127.0.0.1:3000  ->  preview subdomain (expires with the preview)
+  server     : https://p.meldrixai.xyz
+```
+
+Keep this terminal open while the preview is live. Ctrl+C stops the bridge early.
+
+### Step 4: Open the preview URL
+
+Open `preview_url` from any browser or device. Each visitor request travels from the browser to the preview service, over the bridge connection to your machine, then to your local app, and the response returns the same way. With the demo app, the landing page reads "Hello from localhost:3000" and `GET /api/info` on the preview URL returns `"servedFrom": "localhost:3000"` with `"viaBridge": true`, proving the response was generated on your machine.
+
+### Step 5: Stop or let it expire
+
+- Ctrl+C in the bridge terminal stops early. Visitors then get `502 Bridge Offline`.
+- At `expires_at` (300s after creation) the preview, token and bridge connection all end. The bridge notices on its next poll and exits by itself.
+- After expiry the preview URL returns `410 Gone`. Create a new preview for a new link. Every preview gets a fresh subdomain and token.
+
+### Troubleshooting
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `502 Bridge Offline` | Bridge is not running | Start the bridge again with the same id and token |
+| Bridge cannot reach the local app | Local app is not on that port | Check `curl http://localhost:3000/health`, then fix `local_port` |
+| `401` invalid bridge token | Token does not match this preview | Use the exact `bridge_command` from the create response |
+| `410 Gone` | The 300s TTL elapsed | Create a new preview and run its new bridge command |
+| Page loads but API calls fail | App hardcodes localhost URLs | Use relative URLs in your app, or set its public base URL to the preview URL |
+
+### Security and limits
+
+- The bridge token is stored only as a SHA-256 hash and is returned once at creation. Treat it like a password: anyone holding it can claim the bridge slot for that preview. Never commit it.
+- The bridge only ever dials loopback addresses (`127.0.0.1`, `localhost`, `::1`) on your own machine, on the port you configured. The preview server never dials your private network.
+- Localhost mode buffers request and response bodies (`BRIDGE_MAX_BODY_BYTES`, default 10 MB per request). Streaming responses and WebSocket upgrades to the local target are not supported in this mode (`501`); use public URL mode for WebSocket-heavy apps.
+- Run one bridge process per preview URL. Each preview needs its own API call and its own token.
+- Bridge endpoints are `GET /api/temp-preview/{id}/bridge/poll` (long-poll, `X-Bridge-Token` header or `token` query) and `POST /api/temp-preview/{id}/bridge/result`. Wrong tokens get `401`, expired previews get `410`.
+- Tunables: `BRIDGE_OFFLINE_AFTER_MS` (default 15000), `BRIDGE_POLL_TIMEOUT_MS` (default 25000), `BRIDGE_REQUEST_TIMEOUT_MS` (default 30000).
+
+### Test it locally
+
+```bash
+npm run smoke:localhost
+```
+
+This starts a dummy local target, creates a localhost preview through the API, starts the Node bridge against it, verifies a visitor request is proxied through the bridge to the local target, checks wrong-token `401`, bridge-offline `502`, and expiry cleanup. The Python bridge (`bridge/bridge.py`) implements the identical protocol and is verified the same way.
+
+## CI/CD: GitHub Actions, GHCR and Bunny Magic Containers
+
+The workflow at `.github/workflows/build.yml` runs on every push to `main`:
+
+1. Logs in to GitHub Container Registry (`ghcr.io`) with `GITHUB_TOKEN`.
+2. Builds the root `Dockerfile` and pushes `ghcr.io/<owner>/<repo>:<commit-sha>`.
+3. Calls the BunnyWay container update action to roll the Magic Containers app to that exact commit tag.
+
+Required repository settings (Settings, then Secrets and variables, then Actions):
+
+| Kind | Name | Value |
+|------|------|-------|
+| Variable | `APP_ID` | Bunny.net Magic Containers application ID |
+| Secret | `BUNNYNET_API_KEY` | Bunny.net API key |
+
+Notes:
+
+- The Bunny container name in the workflow is `app`. It must match the container name on the Magic Containers app, and that container should listen on port `8080` (the port exposed by the Dockerfile).
+- Each build is tagged only with the commit SHA, and the Bunny step deploys that same SHA, so deploys are reproducible and rollbacks are a redeploy of an older SHA tag.
+- The GHCR package inherits repository visibility. If the package is private, make sure Bunny can pull it, or set the package visibility accordingly after the first push.
+- `.dockerignore` excludes `.env`, `.git` and local logs from the build context. Runtime secrets are injected by Bunny, not baked into the image.
+
+
+## Localhost Bridge: expose localhost for 5 minutes
+
+Public mode proxies to a reachable `target_url`. That cannot reach an app on your own machine: the preview server sits on the public internet, your localhost sits behind NAT and a firewall, and SSRF rules block private targets by design. Localhost mode solves this with a tiny outbound bridge client that you run on your own machine. No package installation is needed: the bridge is a single file using only the Node.js or Python 3 standard library you already have.
+
 ### Flow
 
 1. Create a localhost preview with the normal API key:
