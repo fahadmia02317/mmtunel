@@ -1,0 +1,9 @@
+.git
+.github
+node_modules
+.env
+*.log
+svc.log
+svc.pid
+page_index.html
+page_docs.html

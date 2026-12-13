@@ -1,0 +1,15 @@
+{
+  "name": "meldrix-temp-preview",
+  "version": "1.0.0",
+  "description": "Standalone 5-minute temporary preview tunnel for Meldrix. API-key only, no CLI/login, auto-subdomains on *.p.meldrixai.xyz",
+  "main": "src/server.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "smoke": "node scripts/smoke-test.js",
+    "test": "node scripts/smoke-test.js"
+  },
+  "engines": { "node": ">=18.17" },
+  "license": "MIT"
+}
