@@ -272,3 +272,49 @@ Notes:
 - The GHCR package inherits repository visibility. If the package is private, make sure Bunny can pull it, or set the package visibility accordingly after the first push.
 - `.dockerignore` excludes `.env`, `.git` and local logs from the build context. Runtime secrets are injected by Bunny, not baked into the image.
 
+
+## Localhost Bridge: expose localhost for 5 minutes
+
+Public mode proxies to a reachable `target_url`. That cannot reach an app on your own machine: the preview server sits on the public internet, your localhost sits behind NAT and a firewall, and SSRF rules block private targets by design. Localhost mode solves this with a tiny outbound bridge client that you run on your own machine. No package installation is needed: the bridge is a single file using only the Node.js or Python 3 standard library you already have.
+
+### Flow
+
+1. Create a localhost preview with the normal API key:
+
+```bash
+curl -X POST https://p.meldrixai.xyz/api/temp-preview \
+  -H "Authorization: Bearer YOUR_MELDRIX_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"mode":"localhost","local_port":3000,"ttl_seconds":300}'
+```
+
+The `201` response includes the usual `preview_url`, `subdomain` and `expires_at`, plus `mode: "localhost"`, `local_port`, a one-time `bridge_token`, and ready-made `bridge_command` / `bridge_command_python` strings with your id and token filled in.
+
+2. Run the bridge on your machine (same machine as your dev server):
+
+```bash
+curl -fsSL https://p.meldrixai.xyz/bridge.js -o bridge.js
+node bridge.js --server https://p.meldrixai.xyz --id pv-xxxxxxxx --token YOUR_BRIDGE_TOKEN --port 3000
+```
+
+Python alternative: download `bridge.py` from the same host and run `python3 bridge.py` with the same flags. The bridge long-polls the service, forwards each visitor request to `127.0.0.1:3000` on your machine, and posts the response back. Keep it running until expiry; Ctrl+C stops it, and it exits by itself when the preview expires.
+
+3. Share `preview_url`. Visitors reach your local app through the bridge for exactly the TTL (300s by default). After expiry the preview, token and bridge connection all end.
+
+### Security and limits
+
+- The bridge token is stored only as a SHA-256 hash and is returned once at creation. Treat it like a password: anyone holding it can claim the bridge slot for that preview.
+- The bridge only ever dials loopback addresses (`127.0.0.1`, `localhost`, `::1`) on your own machine, on the port you configured. The preview server never dials your private network.
+- If the bridge is offline, visitors get `502 Bridge Offline` immediately instead of hanging.
+- Localhost mode buffers request and response bodies (`BRIDGE_MAX_BODY_BYTES`, default 10 MB per request). Streaming responses and WebSocket upgrades to the local target are not supported in this mode (`501`); use public URL mode for WebSocket-heavy apps.
+- Bridge endpoints are `GET /api/temp-preview/{id}/bridge/poll` (long-poll, `X-Bridge-Token` header or `token` query) and `POST /api/temp-preview/{id}/bridge/result`. Wrong tokens get `401`, expired previews get `410`.
+- Tunables: `BRIDGE_OFFLINE_AFTER_MS` (default 15000), `BRIDGE_POLL_TIMEOUT_MS` (default 25000), `BRIDGE_REQUEST_TIMEOUT_MS` (default 30000).
+
+### Test it locally
+
+```bash
+npm run smoke:localhost
+```
+
+This starts a dummy local target, creates a localhost preview through the API, starts the Node bridge against it, verifies a visitor request is proxied through the bridge to the local target, checks wrong-token `401`, bridge-offline `502`, and expiry cleanup. The Python bridge (`bridge/bridge.py`) implements the identical protocol.
+

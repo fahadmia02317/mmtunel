@@ -110,4 +110,58 @@ function proxyUpgrade(req, socket, head, preview) {
   proxyReq.end();
 }
 
-module.exports = { proxyHttp: proxyHttp, proxyUpgrade: proxyUpgrade, sendPreviewError: sendPreviewError };
+
+async function proxyViaBridge(req, res, preview) {
+  const bridge = require('./bridge');
+  const config = require('./config');
+  const crypto = require('crypto');
+  if (!bridge.isOnline(preview)) {
+    sendPreviewError(req, res, 502, 'Bridge Offline', 'The localhost bridge is not connected. Start the bridge client on your machine, then reload.');
+    return;
+  }
+  const chunks = [];
+  let size = 0;
+  let tooLarge = false;
+  await new Promise(function(resolve) {
+    req.on('data', function(chunk) {
+      size += chunk.length;
+      if (size > config.bridgeMaxBodyBytes) { tooLarge = true; return; }
+      chunks.push(chunk);
+    });
+    req.on('end', resolve);
+    req.on('error', resolve);
+  });
+  if (tooLarge) {
+    sendPreviewError(req, res, 413, 'Payload Too Large', 'Request body exceeds the localhost bridge limit.');
+    return;
+  }
+  const headers = Object.assign({}, req.headers);
+  headers.host = preview.targetUrlObj.host;
+  delete headers.connection;
+  delete headers['content-length'];
+  const task = {
+    reqId: crypto.randomBytes(12).toString('hex'),
+    method: req.method,
+    path: req.url || '/',
+    headers: headers,
+    bodyBase64: Buffer.concat(chunks).toString('base64')
+  };
+  let result;
+  try {
+    result = await bridge.enqueueAndWait(preview, task, config.bridgeRequestTimeoutMs);
+  } catch (err) {
+    const status = err.statusCode || 502;
+    sendPreviewError(req, res, status, status === 504 ? 'Bridge Timeout' : 'Bridge Error', err.message || 'Localhost bridge failed.');
+    return;
+  }
+  const body = Buffer.from(result.bodyBase64 || '', 'base64');
+  const respHeaders = Object.assign({}, result.headers || {});
+  delete respHeaders.connection;
+  delete respHeaders['transfer-encoding'];
+  respHeaders['content-length'] = String(body.length);
+  respHeaders['x-preview-via'] = 'localhost-bridge';
+  res.writeHead(result.status || 502, respHeaders);
+  res.end(body);
+}
+
+module.exports = { proxyHttp: proxyHttp, proxyUpgrade: proxyUpgrade, proxyViaBridge: proxyViaBridge, sendPreviewError: sendPreviewError };

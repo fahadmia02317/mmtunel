@@ -9,6 +9,8 @@ const toPublic = storeModule.toPublic;
 const auth = require('./auth');
 const validate = require('./validate');
 const proxy = require('./proxy');
+const crypto = require('crypto');
+const bridge = require('./bridge');
 
 const store = new PreviewStore();
 const startedAtMs = Date.now();
@@ -29,13 +31,13 @@ function sendError(res, err) {
   if (status >= 500) console.error(err);
   sendJson(res, status, payload, extra);
 }
-function readJsonBody(req) {
+function readJsonBody(req, limitBytes) {
   return new Promise(function(resolve, reject) {
     const chunks = [];
     let size = 0;
     req.on('data', function(chunk) {
       size += chunk.length;
-      if (size > 65536) { reject(validate.httpError(413, 'request body too large')); req.destroy(); return; }
+      if (size > (limitBytes || 65536)) { reject(validate.httpError(413, 'request body too large')); req.destroy(); return; }
       chunks.push(chunk);
     });
     req.on('end', function() {
@@ -63,6 +65,7 @@ function lookupPreview(subdomain) {
   const existing = store.getIncludingExpired(subdomain);
   if (!existing) return { state: 'missing' };
   if (Date.now() >= existing.expiresAtMs) {
+    if (existing.mode === 'localhost') bridge.failPending(existing, 'Preview expired');
     store.delete(subdomain);
     return { state: 'expired', entry: existing };
   }
@@ -91,12 +94,19 @@ function serveStaticPage(res, fileName) {
   });
 }
 
+function serveBridgeFile(res, fileName, contentType) {
+  const filePath = path.join(process.cwd(), 'bridge', fileName);
+  fs.readFile(filePath, function(err, data) {
+    if (err) { sendJson(res, 404, { error: 'bridge file not found' }); return; }
+    res.writeHead(200, { 'content-type': contentType, 'cache-control': 'public, max-age=300' });
+    res.end(data);
+  });
+}
+
 async function handleCreatePreview(req, res) {
   const identity = await auth.authenticate(req);
   auth.checkRateLimit(identity.apiKeyId);
   const body = await readJsonBody(req);
-  const targetRaw = body.target_url || body.targetUrl || body.url;
-  const checked = await validate.validateTargetUrl(targetRaw);
   let ttl = config.defaultTtlSeconds;
   const ttlRaw = body.ttl_seconds !== undefined ? body.ttl_seconds : body.ttlSeconds;
   if (ttlRaw !== undefined && ttlRaw !== null) {
@@ -111,6 +121,39 @@ async function handleCreatePreview(req, res) {
   }
   const subdomain = store.generateSubdomain();
   const now = Date.now();
+  const isLocalhost = body.mode === 'localhost' || body.local_port !== undefined || body.localPort !== undefined;
+  if (isLocalhost) {
+    const localPort = parseInt(body.local_port !== undefined ? body.local_port : body.localPort, 10);
+    if (!Number.isFinite(localPort) || localPort < 1 || localPort > 65535) throw validate.httpError(400, 'local_port must be an integer between 1 and 65535');
+    const localHostRaw = String(body.local_host || body.localHost || '127.0.0.1').toLowerCase();
+    if (localHostRaw !== '127.0.0.1' && localHostRaw !== 'localhost' && localHostRaw !== '::1') throw validate.httpError(400, 'local_host must be a loopback address');
+    const bridgeToken = crypto.randomBytes(24).toString('hex');
+    const targetUrl = 'http://' + localHostRaw + ':' + localPort;
+    const entry = {
+      subdomain: subdomain,
+      targetUrl: targetUrl,
+      targetUrlObj: new URL(targetUrl),
+      hostname: localHostRaw,
+      apiKeyId: identity.apiKeyId,
+      createdAtMs: now,
+      expiresAtMs: now + ttl * 1000,
+      ttlSeconds: ttl,
+      mode: 'localhost',
+      localPort: localPort,
+      localHost: localHostRaw,
+      bridgeTokenHash: bridge.hashToken(bridgeToken)
+    };
+    bridge.initEntry(entry);
+    store.create(entry);
+    const out = toPublic(entry);
+    out.bridge_token = bridgeToken;
+    out.bridge_command = 'curl -fsSL https://' + config.baseDomain + '/bridge.js -o bridge.js && node bridge.js --server https://' + config.baseDomain + ' --id ' + subdomain + ' --token ' + bridgeToken + ' --port ' + localPort;
+    out.bridge_command_python = 'curl -fsSL https://' + config.baseDomain + '/bridge.py -o bridge.py && python3 bridge.py --server https://' + config.baseDomain + ' --id ' + subdomain + ' --token ' + bridgeToken + ' --port ' + localPort;
+    sendJson(res, 201, out);
+    return;
+  }
+  const targetRaw = body.target_url || body.targetUrl || body.url;
+  const checked = await validate.validateTargetUrl(targetRaw);
   const entry = {
     subdomain: subdomain,
     targetUrl: checked.urlObj.toString(),
@@ -119,8 +162,10 @@ async function handleCreatePreview(req, res) {
     apiKeyId: identity.apiKeyId,
     createdAtMs: now,
     expiresAtMs: now + ttl * 1000,
-    ttlSeconds: ttl
+    ttlSeconds: ttl,
+    mode: 'public'
   };
+  bridge.initEntry(entry);
   store.create(entry);
   sendJson(res, 201, toPublic(entry));
 }
@@ -145,8 +190,44 @@ async function handleDeletePreview(req, res, subdomain) {
   const result = lookupPreview(subdomain);
   if (result.state !== 'ok') throw validate.httpError(404, 'preview not found');
   if (result.entry.apiKeyId !== identity.apiKeyId) throw validate.httpError(404, 'preview not found');
+  if (result.entry.mode === 'localhost') bridge.failPending(result.entry, 'Preview deleted');
   store.delete(subdomain);
   sendJson(res, 200, { deleted: true, subdomain: subdomain });
+}
+
+function getBridgeToken(req, urlObj) {
+  const headerToken = req.headers['x-bridge-token'] || '';
+  if (headerToken) return String(headerToken);
+  return urlObj.searchParams.get('token') || '';
+}
+function getBridgeEntry(req, urlObj, subdomain) {
+  const result = lookupPreview(subdomain);
+  if (result.state === 'missing') throw validate.httpError(404, 'preview not found');
+  if (result.state === 'expired') throw validate.httpError(410, 'preview expired');
+  if (result.entry.mode !== 'localhost') throw validate.httpError(400, 'preview is not a localhost bridge preview');
+  const token = getBridgeToken(req, urlObj);
+  if (!bridge.tokenMatches(result.entry, token)) throw validate.httpError(401, 'invalid bridge token');
+  bridge.touch(result.entry);
+  return result.entry;
+}
+async function handleBridgePoll(req, res, subdomain, urlObj) {
+  const entry = getBridgeEntry(req, urlObj, subdomain);
+  const task = await bridge.waitForTask(entry, config.bridgePollTimeoutMs);
+  if (!task) {
+    const check = lookupPreview(subdomain);
+    if (check.state === 'expired') throw validate.httpError(410, 'preview expired');
+    res.writeHead(204, { 'cache-control': 'no-store' });
+    res.end();
+    return;
+  }
+  sendJson(res, 200, { task: task });
+}
+async function handleBridgeResult(req, res, subdomain, urlObj) {
+  const entry = getBridgeEntry(req, urlObj, subdomain);
+  const body = await readJsonBody(req, 15728640);
+  if (!body.reqId) throw validate.httpError(400, 'reqId is required');
+  const ok = bridge.submitResult(entry, body);
+  sendJson(res, 200, { ok: ok });
 }
 
 async function handleRequest(req, res) {
@@ -158,7 +239,10 @@ async function handleRequest(req, res) {
       return;
     }
     const result = lookupPreview(subdomain);
-    if (result.state === 'ok') { await proxy.proxyHttp(req, res, result.entry); return; }
+    if (result.state === 'ok') {
+      if (result.entry.mode === 'localhost') { await proxy.proxyViaBridge(req, res, result.entry); return; }
+      await proxy.proxyHttp(req, res, result.entry); return;
+    }
     if (result.state === 'expired') {
       proxy.sendPreviewError(req, res, 410, 'Preview Expired', 'This 5-minute preview has expired. Create a new one from Meldrix.');
       return;
@@ -187,6 +271,12 @@ async function handleRequest(req, res) {
     }
     if (req.method === 'GET' && (pathname === '/docs' || pathname === '/docs.html')) { serveStaticPage(res, 'docs.html'); return; }
     if (req.method === 'GET' && pathname === '/index.html') { serveStaticPage(res, 'index.html'); return; }
+    if (req.method === 'GET' && pathname === '/bridge.js') { serveBridgeFile(res, 'bridge.js', 'text/javascript; charset=utf-8'); return; }
+    if (req.method === 'GET' && pathname === '/bridge.py') { serveBridgeFile(res, 'bridge.py', 'text/x-python; charset=utf-8'); return; }
+    const bridgePollMatch = pathname.match(/^\/api\/temp-preview\/([a-z0-9-]+)\/bridge\/poll$/i);
+    if (bridgePollMatch && req.method === 'GET') { await handleBridgePoll(req, res, bridgePollMatch[1], urlObj); return; }
+    const bridgeResultMatch = pathname.match(/^\/api\/temp-preview\/([a-z0-9-]+)\/bridge\/result$/i);
+    if (bridgeResultMatch && req.method === 'POST') { await handleBridgeResult(req, res, bridgeResultMatch[1], urlObj); return; }
     if (req.method === 'POST' && pathname === '/api/temp-preview') { await handleCreatePreview(req, res); return; }
     if (req.method === 'GET' && pathname === '/api/temp-previews') { await handleListPreviews(req, res); return; }
     const m = pathname.match(/^\/api\/temp-preview\/([a-z0-9-]+)$/i);
@@ -222,6 +312,11 @@ server.on('upgrade', async function(req, socket, head) {
       socket.end();
       return;
     }
+    if (result.entry.mode === 'localhost') {
+      socket.write('HTTP/1.1 501 Not Implemented\r\nContent-Type: text/plain\r\nContent-Length: 50\r\nConnection: close\r\n\r\nWebSocket proxy is not supported in localhost mode');
+      socket.end();
+      return;
+    }
     try { await validate.recheckTarget(result.entry); } catch (e) { socket.destroy(); return; }
     proxy.proxyUpgrade(req, socket, head, result.entry);
   } catch (e) {
@@ -230,6 +325,10 @@ server.on('upgrade', async function(req, socket, head) {
 });
 
 const cleanupTimer = setInterval(function() {
+  const nowMs = Date.now();
+  for (const entry of store.map.values()) {
+    if (nowMs >= entry.expiresAtMs && entry.mode === 'localhost') bridge.failPending(entry, 'Preview expired');
+  }
   const removed = store.sweepExpired();
   if (removed > 0) console.log('[cleanup] removed ' + removed + ' expired preview(s)');
 }, config.cleanupIntervalMs);

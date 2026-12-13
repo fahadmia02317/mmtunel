@@ -34,7 +34,11 @@ const config = {
   maxTotalPreviews: int(process.env.MAX_TOTAL_PREVIEWS, 1000),
   allowPrivateTargets: bool(process.env.ALLOW_PRIVATE_TARGETS, false),
   trustProxy: bool(process.env.TRUST_PROXY, false),
-  cleanupIntervalMs: int(process.env.CLEANUP_INTERVAL_MS, 5000)
+  cleanupIntervalMs: int(process.env.CLEANUP_INTERVAL_MS, 5000),
+  bridgeOfflineAfterMs: int(process.env.BRIDGE_OFFLINE_AFTER_MS, 15000),
+  bridgePollTimeoutMs: int(process.env.BRIDGE_POLL_TIMEOUT_MS, 25000),
+  bridgeRequestTimeoutMs: int(process.env.BRIDGE_REQUEST_TIMEOUT_MS, 30000),
+  bridgeMaxBodyBytes: int(process.env.BRIDGE_MAX_BODY_BYTES, 10485760)
 };
 if (config.maxTtlSeconds < config.minTtlSeconds) config.maxTtlSeconds = config.minTtlSeconds;
 if (config.defaultTtlSeconds > config.maxTtlSeconds) config.defaultTtlSeconds = config.maxTtlSeconds;

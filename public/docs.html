@@ -157,6 +157,7 @@ footer{border-top:1px solid var(--border);padding:30px 24px 44px;color:var(--mut
     <a href="#architecture" data-spy="architecture">Zero-Download Architecture</a>
     <a href="#authentication" data-spy="authentication">Authentication via API Key</a>
     <a href="#ttl" data-spy="ttl">5-Minute TTL &amp; Expiry</a>
+    <a href="#localhost-bridge" data-spy="localhost-bridge">Localhost Bridge</a>
     <a href="#security-limits" data-spy="security-limits">SSRF &amp; Rate Limits</a>
     <h4>API Reference</h4>
     <a href="#create" data-spy="create" data-endpoint="create"><span class="mini-badge mb-post">POST</span><span class="path">/api/temp-preview</span></a>
@@ -211,6 +212,35 @@ footer{border-top:1px solid var(--border);padding:30px 24px 44px;color:var(--mut
       <li>After expiry the subdomain returns <code class="inline">410 Gone</code>; a never-existing subdomain returns <code class="inline">404</code>.</li>
       <li>Use <code class="inline">DELETE /api/temp-preview/{id}</code> to end a preview early and free its slot.</li>
     </ul>
+    <h2 id="localhost-bridge">Localhost Bridge (Zero-Install)</h2>
+    <p>Public mode proxies to a reachable <code class="inline">target_url</code>. Localhost mode is for an app running on <strong>your own machine</strong>, for example a dev server on <code class="inline">http://localhost:3000</code>. The preview server cannot reach your localhost directly (your machine sits behind NAT and a firewall, and SSRF rules block private targets), so a tiny bridge client on your machine dials <strong>out</strong> to the preview service and carries visitor requests back to your local app.</p>
+    <div class="callout"><b>Zero install:</b> the bridge is one file using only the Node.js or Python 3 standard library you already have. No npm install, no pip install, no binary download. You download the single bridge file, run it, and stop it with Ctrl+C when the preview expires.</div>
+    <h3>1. Create a localhost preview</h3>
+    <pre class="code" data-highlight>POST /api/temp-preview
+{ "mode": "localhost", "local_port": 3000, "ttl_seconds": 300 }</pre>
+    <table class="ref">
+      <tr><th>Parameter</th><th>Type</th><th>Description</th></tr>
+      <tr><td>mode<span class="req-tag req-yes">REQUIRED</span></td><td>string</td><td>Set to <code>localhost</code> for bridge mode. Omit for public URL mode.</td></tr>
+      <tr><td>local_port<span class="req-tag req-yes">REQUIRED</span></td><td>integer</td><td>Port of your local app, for example 3000. The bridge only ever dials loopback on your machine.</td></tr>
+      <tr><td>local_host<span class="req-tag req-no">OPTIONAL</span></td><td>string</td><td>Loopback address only: 127.0.0.1 (default), localhost, or ::1.</td></tr>
+      <tr><td>ttl_seconds<span class="req-tag req-no">OPTIONAL</span></td><td>integer</td><td>Same 300s default and hard cap as public mode.</td></tr>
+    </table>
+    <h3>2. Run the bridge on your machine</h3>
+    <p>The create response includes a ready-made <code class="inline">bridge_command</code> (and <code class="inline">bridge_command_python</code>) with your preview id and token filled in. Node version:</p>
+    <pre class="code" data-highlight>curl -fsSL https://p.meldrixai.xyz/bridge.js -o bridge.js
+node bridge.js --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR_BRIDGE_TOKEN --port 3000</pre>
+    <p>Python version, same protocol:</p>
+    <pre class="code" data-highlight>curl -fsSL https://p.meldrixai.xyz/bridge.py -o bridge.py
+python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR_BRIDGE_TOKEN --port 3000</pre>
+    <h3>3. Share the preview URL</h3>
+    <p>Open <code class="inline">https://pv-65gz4d93.p.meldrixai.xyz</code> from anywhere. Each visitor request travels: browser to preview service, then over the bridge long-poll connection to your machine, then to your local app, and the response returns the same way. Keep the bridge running until the 300s expiry; it exits by itself when the preview expires.</p>
+    <ul>
+      <li><strong>Token security:</strong> <code class="inline">bridge_token</code> is returned once at creation and stored only as a hash. Anyone holding it can claim the bridge slot, so treat it like a password and never commit it.</li>
+      <li><strong>Bridge offline:</strong> if the bridge is not connected, visitors get <code class="inline">502</code> with a Bridge Offline page instead of hanging.</li>
+      <li><strong>Buffered HTTP:</strong> localhost mode buffers request and response bodies (10 MB request cap by default). Streaming responses and WebSocket upgrades to the local target are not supported in this mode (501); use public URL mode for WebSocket-heavy apps.</li>
+      <li><strong>Expiry:</strong> at 300s the preview, the token and the bridge connection all end. The bridge client notices expiry on its next poll and shuts down.</li>
+    </ul>
+
     <h2 id="security-limits">SSRF &amp; Rate Limits</h2>
     <p>Because anyone with a key can create previews from anywhere, target validation and abuse caps are built in rather than bolted on.</p>
     <h3>Blocked targets (SSRF protection)</h3>
@@ -291,6 +321,10 @@ footer{border-top:1px solid var(--border);padding:30px 24px 44px;color:var(--mut
       <tr><td>target_url</td><td>string</td><td>The target URL this preview proxies to.</td></tr>
       <tr><td>expires_at</td><td>string (ISO 8601)</td><td>Exact moment the preview stops routing traffic.</td></tr>
       <tr><td>ttl_seconds</td><td>integer</td><td>Lifetime applied to this preview. Default and maximum: 300.</td></tr>
+      <tr><td>mode</td><td>string</td><td><code>public</code> (default) or <code>localhost</code> bridge mode.</td></tr>
+      <tr><td>local_port</td><td>integer</td><td>Localhost mode only: port of your local app that the bridge forwards to.</td></tr>
+      <tr><td>bridge_token</td><td>string</td><td>Localhost mode only, returned once at creation. Secret token the bridge client uses to claim the preview.</td></tr>
+      <tr><td>bridge_command</td><td>string</td><td>Localhost mode only: ready-made Node command to run the bridge. A Python variant is returned as bridge_command_python.</td></tr>
       <tr><td>created_at</td><td>string (ISO 8601)</td><td>Creation timestamp.</td></tr>
     </table>
 

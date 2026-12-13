@@ -52,14 +52,20 @@ class PreviewStore {
 }
 
 function toPublic(entry) {
-  return {
+  const out = {
     preview_url: 'https://' + entry.subdomain + '.' + config.baseDomain,
     subdomain: entry.subdomain,
     target_url: entry.targetUrl,
+    mode: entry.mode || 'public',
     expires_at: new Date(entry.expiresAtMs).toISOString(),
     ttl_seconds: entry.ttlSeconds,
     created_at: new Date(entry.createdAtMs).toISOString()
   };
+  if (entry.mode === 'localhost') {
+    out.local_port = entry.localPort;
+    out.bridge_online = Boolean(entry.lastBridgeSeenMs && (Date.now() - entry.lastBridgeSeenMs) < config.bridgeOfflineAfterMs);
+  }
+  return out;
 }
 
 module.exports = { PreviewStore: PreviewStore, toPublic: toPublic, randomSlug: randomSlug };
