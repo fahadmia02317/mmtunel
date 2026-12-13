@@ -109,6 +109,7 @@ async function proxyHttp(req, res, preview) {
   const proxyReq = lib.request(options, function(proxyRes) {
     const headers = Object.assign({}, proxyRes.headers);
     headers['x-preview-subdomain'] = preview.subdomain;
+    headers['cache-control'] = 'no-store';
     res.writeHead(proxyRes.statusCode || 502, headers);
     proxyRes.pipe(res);
   });
@@ -206,6 +207,7 @@ async function proxyViaBridge(req, res, preview) {
   delete respHeaders['transfer-encoding'];
   respHeaders['content-length'] = String(body.length);
   respHeaders['x-preview-via'] = 'localhost-bridge';
+  respHeaders['cache-control'] = 'no-store';
   res.writeHead(result.status || 502, respHeaders);
   res.end(body);
 }
