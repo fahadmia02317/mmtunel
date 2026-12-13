@@ -7,6 +7,18 @@ function wantsHtml(req) {
   const a = String(req.headers.accept || '');
   return a.indexOf('text/html') !== -1;
 }
+function applyNoCacheHeaders(headers) {
+  headers['cache-control'] = 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0';
+  headers['cdn-cache-control'] = 'no-store';
+  headers['vercel-cdn-cache-control'] = 'no-store';
+  headers['pragma'] = 'no-cache';
+  headers['expires'] = '0';
+  delete headers.etag;
+  delete headers.ETag;
+  delete headers['last-modified'];
+  delete headers['Last-Modified'];
+  return headers;
+}
 function escHtml(value) {
   return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
@@ -56,10 +68,10 @@ function sendPreviewError(req, res, status, title, message) {
       '</div>' +
       '<p class="foot">Meldrix Temp Preview &middot; *.p.meldrixai.xyz &middot; 300s TTL</p>' +
       '</main></body></html>';
-    res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+    res.writeHead(status, applyNoCacheHeaders({ 'content-type': 'text/html; charset=utf-8' }));
     res.end(body);
   } else {
-    res.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    res.writeHead(status, applyNoCacheHeaders({ 'content-type': 'application/json' }));
     res.end(JSON.stringify({ error: title, message: message }));
   }
 }
@@ -106,7 +118,7 @@ async function proxyHttp(req, res, preview) {
   const proxyReq = lib.request(options, function(proxyRes) {
     const headers = Object.assign({}, proxyRes.headers);
     headers['x-preview-subdomain'] = preview.subdomain;
-    headers['cache-control'] = 'no-store';
+    applyNoCacheHeaders(headers);
     res.writeHead(proxyRes.statusCode || 502, headers);
     proxyRes.pipe(res);
   });
@@ -204,7 +216,7 @@ async function proxyViaBridge(req, res, preview) {
   delete respHeaders['transfer-encoding'];
   respHeaders['content-length'] = String(body.length);
   respHeaders['x-preview-via'] = 'localhost-bridge';
-  respHeaders['cache-control'] = 'no-store';
+  applyNoCacheHeaders(respHeaders);
   res.writeHead(result.status || 502, respHeaders);
   res.end(body);
 }

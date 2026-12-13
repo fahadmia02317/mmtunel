@@ -212,15 +212,31 @@ function getBridgeEntry(req, urlObj, subdomain) {
 }
 async function handleBridgePoll(req, res, subdomain, urlObj) {
   const entry = getBridgeEntry(req, urlObj, subdomain);
-  const task = await bridge.waitForTask(entry, config.bridgePollTimeoutMs);
-  if (!task) {
-    const check = lookupPreview(subdomain);
-    if (check.state === 'expired') throw validate.httpError(410, 'preview expired');
-    res.writeHead(204, { 'cache-control': 'no-store' });
-    res.end();
-    return;
+  bridge.pollStarted(entry);
+  const heartbeat = setInterval(function() { bridge.touch(entry); }, 2000);
+  if (heartbeat.unref) heartbeat.unref();
+  let pollDone = false;
+  function endPoll() {
+    if (pollDone) return;
+    pollDone = true;
+    clearInterval(heartbeat);
+    bridge.pollEnded(entry);
   }
-  sendJson(res, 200, { task: task });
+  if (req.socket) req.socket.on('close', endPoll);
+  res.on('close', endPoll);
+  try {
+    const task = await bridge.waitForTask(entry, config.bridgePollTimeoutMs);
+    if (!task) {
+      const check = lookupPreview(subdomain);
+      if (check.state === 'expired') throw validate.httpError(410, 'preview expired');
+      res.writeHead(204, { 'cache-control': 'no-store' });
+      res.end();
+      return;
+    }
+    sendJson(res, 200, { task: task });
+  } finally {
+    endPoll();
+  }
 }
 async function handleBridgeResult(req, res, subdomain, urlObj) {
   const entry = getBridgeEntry(req, urlObj, subdomain);

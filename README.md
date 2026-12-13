@@ -365,7 +365,7 @@ Open `preview_url` from any browser or device. Each visitor request travels from
 - Localhost mode buffers request and response bodies (`BRIDGE_MAX_BODY_BYTES`, default 10 MB per request). Streaming responses and WebSocket upgrades to the local target are not supported in this mode (`501`); use public URL mode for WebSocket-heavy apps.
 - Run one bridge process per preview URL. Each preview needs its own API call and its own token.
 - Bridge endpoints are `GET /api/temp-preview/{id}/bridge/poll` (long-poll, `X-Bridge-Token` header or `token` query) and `POST /api/temp-preview/{id}/bridge/result`. Wrong tokens get `401`, expired previews get `410`.
-- Tunables: `BRIDGE_OFFLINE_AFTER_MS` (default 15000), `BRIDGE_POLL_TIMEOUT_MS` (default 25000), `BRIDGE_REQUEST_TIMEOUT_MS` (default 30000).
+- Tunables: `BRIDGE_OFFLINE_AFTER_MS` (default 5000), `BRIDGE_POLL_TIMEOUT_MS` (default 25000), `BRIDGE_REQUEST_TIMEOUT_MS` (default 30000).
 
 ### Test it locally
 
@@ -433,7 +433,7 @@ Python alternative: download `bridge.py` from the same host and run `python3 bri
 - If the bridge is offline, visitors get `502 Bridge Offline` immediately instead of hanging.
 - Localhost mode buffers request and response bodies (`BRIDGE_MAX_BODY_BYTES`, default 10 MB per request). Streaming responses and WebSocket upgrades to the local target are not supported in this mode (`501`); use public URL mode for WebSocket-heavy apps.
 - Bridge endpoints are `GET /api/temp-preview/{id}/bridge/poll` (long-poll, `X-Bridge-Token` header or `token` query) and `POST /api/temp-preview/{id}/bridge/result`. Wrong tokens get `401`, expired previews get `410`.
-- Tunables: `BRIDGE_OFFLINE_AFTER_MS` (default 15000), `BRIDGE_POLL_TIMEOUT_MS` (default 25000), `BRIDGE_REQUEST_TIMEOUT_MS` (default 30000).
+- Tunables: `BRIDGE_OFFLINE_AFTER_MS` (default 5000), `BRIDGE_POLL_TIMEOUT_MS` (default 25000), `BRIDGE_REQUEST_TIMEOUT_MS` (default 30000).
 
 ### Test it locally
 

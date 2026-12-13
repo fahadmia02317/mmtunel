@@ -9,6 +9,8 @@ function initEntry(entry) {
   entry.pollWaiters = new Set();
   entry.pendingResults = new Map();
   entry.lastBridgeSeenMs = 0;
+  entry.pollCount = 0;
+  entry.offlineTimer = null;
   return entry;
 }
 function ensure(entry) {
@@ -102,6 +104,25 @@ function tokenMatches(entry, token) {
   const b = Buffer.from(entry.bridgeTokenHash);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
+function pollStarted(entry) {
+  ensure(entry);
+  touch(entry);
+  entry.pollCount = (entry.pollCount || 0) + 1;
+  if (entry.offlineTimer) { clearTimeout(entry.offlineTimer); entry.offlineTimer = null; }
+}
+function pollEnded(entry) {
+  ensure(entry);
+  entry.pollCount = Math.max(0, (entry.pollCount || 0) - 1);
+  if (entry.pollCount > 0) return;
+  if (entry.offlineTimer) clearTimeout(entry.offlineTimer);
+  entry.offlineTimer = setTimeout(function() {
+    entry.offlineTimer = null;
+    if ((entry.pollCount || 0) > 0) return;
+    entry.lastBridgeSeenMs = 0;
+    failPending(entry, 'Bridge disconnected');
+  }, 2000);
+  if (entry.offlineTimer.unref) entry.offlineTimer.unref();
+}
 module.exports = {
   initEntry: initEntry,
   ensure: ensure,
@@ -113,5 +134,7 @@ module.exports = {
   enqueueAndWait: enqueueAndWait,
   failPending: failPending,
   hashToken: hashToken,
-  tokenMatches: tokenMatches
+  tokenMatches: tokenMatches,
+  pollStarted: pollStarted,
+  pollEnded: pollEnded
 };
