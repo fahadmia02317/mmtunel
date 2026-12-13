@@ -108,9 +108,10 @@ p.lead{color:var(--muted);text-align:left;max-width:640px;margin:12px 0 0;font-s
 .step p{color:var(--muted);font-size:14px;line-height:1.65}
 .step code{color:#9db4d8;font-size:12.5px}
 .step .arrow{display:none}
-.features{display:block;margin-top:32px;border-top:1px solid var(--border)}
-.feature{display:grid;grid-template-columns:40px 250px 1fr;gap:20px;align-items:start;padding:22px 4px;border-bottom:1px solid var(--border);background:transparent;border:none;border-radius:0}
-.feature:hover{background:transparent}
+.features-inner{max-width:1024px;margin-inline:auto;padding-inline:24px}
+.features{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:32px}
+.feature{display:flex;gap:16px;align-items:flex-start;padding:22px;background:var(--surface);border:1px solid var(--border);border-radius:10px}
+.feature:hover{background:var(--hover)}
 .ficon{width:34px;height:34px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--border);color:var(--muted)}
 .ficon svg{width:17px;height:17px}
 .feature h3{font-size:15px;font-weight:600;margin-bottom:5px;letter-spacing:-.01em}
@@ -146,8 +147,8 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
   .stat{border-bottom:1px solid var(--border)}
   .step{grid-template-columns:36px 1fr}
   .step p{grid-column:2}
-  .feature{grid-template-columns:36px 1fr}
-  .feature p{grid-column:2}
+  .features{grid-template-columns:1fr}
+  .features-inner{padding-inline:0}
 }
 @media (max-width:560px){
   .nav-cta .btn-ghost{display:none}
@@ -272,6 +273,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
   </section>
 
   <section class="block" id="features">
+   <div class="features-inner">
     <p class="eyebrow">Capabilities</p>
     <h2 class="title">Short-lived by design</h2>
     <div class="features">
@@ -300,6 +302,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
         <div><h3>One clean endpoint</h3><p><code>POST /api/temp-preview</code> in, <code>preview_url</code> out. Plus <code>GET</code> / <code>DELETE /api/temp-preview/{id}</code> and <code>GET /health</code> for lifecycle and monitoring. That is the whole surface.</p></div>
       </div>
     </div>
+   </div>
   </section>
   <section class="block" id="security">
     <p class="eyebrow">Security</p>
