@@ -14,10 +14,7 @@ function sendPreviewError(req, res, status, title, message) {
   if (wantsHtml(req)) {
     const isExpired = status === 410;
     const isMissing = status === 404;
-    let badgeClass = 'badge';
-    if (isExpired) badgeClass += ' badge-amber';
-    else if (status >= 500) badgeClass += ' badge-red';
-    else if (status >= 400) badgeClass += ' badge-red';
+    const badgeClass = 'badge';
     let heading = title;
     if (isExpired) heading = 'This preview has expired';
     else if (isMissing) heading = 'Preview not found';
@@ -27,23 +24,23 @@ function sendPreviewError(req, res, status, title, message) {
     }
     const css = [
       '*{box-sizing:border-box;margin:0;padding:0}',
-      'body{background:#070b14;background-image:radial-gradient(800px 420px at 50% -80px,rgba(109,106,254,.22),transparent 65%);color:#eef1ff;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px;line-height:1.6}',
-      '.card{max-width:640px;width:100%;text-align:center;background:#0b101f;border:1px solid #26315c;border-radius:20px;padding:44px 36px;box-shadow:0 30px 80px rgba(0,0,0,.5)}',
-      '.logo{width:52px;height:52px;border-radius:14px;background:linear-gradient(92deg,#818cf8,#a78bfa,#22d3ee);display:grid;place-items:center;margin:0 auto 20px;box-shadow:0 10px 28px rgba(109,106,254,.45)}',
-      '.logo svg{width:27px;height:27px}',
-      '.badge{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;border-radius:999px;padding:6px 14px;color:#c7cbff;background:rgba(109,106,254,.12);border:1px solid rgba(129,140,248,.35)}',
-      '.badge-amber{color:#fcd34d;background:rgba(251,191,36,.10);border-color:rgba(251,191,36,.40)}',
-      '.badge-red{color:#fca5a5;background:rgba(248,113,113,.10);border-color:rgba(248,113,113,.35)}',
-      'h1{font-size:clamp(28px,5vw,40px);letter-spacing:-.02em;line-height:1.15;margin:20px 0 12px}',
-      '.msg{color:#c9d2f5;font-size:16px;max-width:480px;margin:0 auto}',
-      '.explain{color:#9aa3c0;font-size:14.5px;max-width:500px;margin:18px auto 0;background:#070b14;border:1px solid #1b2340;border-radius:12px;padding:16px 18px}',
-      '.explain code{font-family:ui-monospace,Menlo,Consolas,monospace;color:#a5b4fc;font-size:13px}',
-      '.explain b{color:#eef1ff}',
-      '.actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-top:28px}',
-      '.btn{display:inline-flex;align-items:center;gap:8px;font-size:14.5px;font-weight:700;border-radius:11px;padding:12px 20px;text-decoration:none}',
-      '.btn-primary{background:linear-gradient(92deg,#818cf8,#a78bfa,#22d3ee);color:#fff;box-shadow:0 8px 24px rgba(109,106,254,.35)}',
-      '.btn-ghost{background:rgba(148,163,255,.06);border:1px solid #26315c;color:#eef1ff}',
-      '.foot{margin-top:26px;font-size:12px;color:#6b7594;font-family:ui-monospace,Menlo,Consolas,monospace}'
+      'body{background:#090a0d;color:#ededef;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;min-height:100vh;display:grid;place-items:center;padding:24px;line-height:1.6}',
+      '.card{max-width:640px;width:100%;text-align:center;background:#111318;border:1px solid rgba(255,255,255,0.08);border-radius:12px;padding:44px 36px}',
+      '.logo{width:40px;height:40px;border-radius:8px;background:#111318;border:1px solid rgba(255,255,255,0.14);display:grid;place-items:center;margin:0 auto 20px}',
+      '.logo svg{width:20px;height:20px}',
+      '.badge{display:inline-block;font-family:"JetBrains Mono","Fira Code",ui-monospace,Menlo,Consolas,monospace;font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;border-radius:999px;padding:5px 12px;color:#8a8f98;background:#111318;border:1px solid rgba(255,255,255,0.08)}',
+      'h1{font-size:clamp(26px,5vw,36px);letter-spacing:-.03em;line-height:1.15;font-weight:650;margin:20px 0 12px}',
+      '.msg{color:#8a8f98;font-size:15px;max-width:480px;margin:0 auto}',
+      '.explain{color:#8a8f98;font-size:14px;max-width:500px;margin:18px auto 0;background:#090a0d;border:1px solid rgba(255,255,255,0.08);border-radius:8px;padding:16px 18px;text-align:left}',
+      '.explain code{font-family:"JetBrains Mono","Fira Code",ui-monospace,Menlo,Consolas,monospace;color:#9db4d8;font-size:12.5px}',
+      '.explain b{color:#ededef}',
+      '.actions{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:28px}',
+      '.btn{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:600;border-radius:8px;padding:10px 16px;text-decoration:none}',
+      '.btn-primary{background:#3b82f6;color:#fff}',
+      '.btn-primary:hover{background:#2f6fe0}',
+      '.btn-ghost{background:#111318;border:1px solid rgba(255,255,255,0.08);color:#ededef}',
+      '.btn-ghost:hover{background:#161920}',
+      '.foot{margin-top:26px;font-size:11.5px;color:#5c606a;font-family:"JetBrains Mono","Fira Code",ui-monospace,Menlo,Consolas,monospace}'
     ].join('');
     const logo = '<div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg></div>';
     const body = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
