@@ -4,384 +4,523 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
-<title>Meldrix Temp Preview — Instant Temporary Previews, No Download, No Login</title>
-<meta name="description" content="Turn any reachable URL into a live temporary subdomain at p.meldrixai.xyz in one API call. Zero CLI, zero project setup, zero login flow. Configurable TTL (300s default).">
+<title>Meldrix Temp Preview — Instant previews, without the setup</title>
+<meta name="description" content="Create temporary public URLs for any reachable app with one authenticated API request. No CLI, no tunnel client, no dashboard. Self-hostable and MIT licensed.">
+<script>
+/* Server replaces this object with the live deployment configuration. */
+window.MP_CONFIG = {"base_domain":"p.meldrixai.xyz","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};
+</script>
 <style>
 :root{
-  --bg:#090a0d; --surface:#111318; --hover:#161920; --inset:#0c0e12;
-  --border:rgba(255,255,255,0.08); --border2:rgba(255,255,255,0.14);
-  --text:#ededef; --muted:#8a8f98; --muted2:#5c606a;
-  --accent:#3b82f6; --accent-hover:#2f6fe0; --accent-soft:rgba(59,130,246,0.12);
-  --green:#10b981; --red:#f87171; --amber:#fbbf24;
-  --radius:10px;
-  --mono:"JetBrains Mono","Fira Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --bg:#0a0c11; --panel:#0f1219; --panel2:#131720; --inset:#0b0e14;
+  --line:#222936; --line-soft:#191e28;
+  --text:#e8ebf2; --muted:#98a1b2; --dim:#697284;
+  --accent:#4b8cff; --accent2:#7aa8f8; --accent-soft:rgba(75,140,255,.11);
+  --green:#3fb950; --amber:#d29922; --red:#f85149;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,Consolas,monospace;
   --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  --r:8px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth}
 body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
 a{color:inherit;text-decoration:none}
-code,kbd{font-family:var(--mono)}
-::selection{background:#2f6fe0;color:#fff}
-.bg-glow,.bg-grid{display:none}
-.wrap{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:0 24px}
-header.nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(10px);background:rgba(9,10,13,0.88);border-bottom:1px solid var(--border)}
-.nav-in{max-width:1120px;margin:0 auto;padding:0 24px;height:56px;display:flex;align-items:center;gap:28px}
-.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.01em}
-.logo{width:28px;height:28px;border-radius:7px;background:var(--surface);border:1px solid var(--border2);display:grid;place-items:center;flex:none}
-.logo svg{width:15px;height:15px}
-.brand small{display:block;font-size:10px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);line-height:1.3}
-.brand .bname{font-size:14.5px;line-height:1.2}
-.nav-links{display:flex;gap:24px;margin-left:6px}
-.nav-links a{font-size:13.5px;color:var(--muted);font-weight:500}
-.nav-links a:hover{color:var(--text)}
+a:hover{color:var(--accent2)}
+code{font-family:var(--mono)}
+::selection{background:rgba(75,140,255,.3);color:#fff}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wrap{max-width:1120px;margin:0 auto;padding:0 24px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+
+/* Navigation */
+header.nav{position:sticky;top:0;z-index:50;background:rgba(10,12,17,.96);border-bottom:1px solid var(--line-soft)}
+.nav-in{max-width:1120px;margin:0 auto;padding:0 24px;height:56px;display:flex;align-items:center;gap:26px}
+.brand{display:flex;align-items:center;gap:9px;flex:none}
+.logo{width:26px;height:26px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);display:grid;place-items:center;flex:none}
+.logo svg{width:14px;height:14px}
+.brand .bname{font-size:14px;font-weight:650;letter-spacing:-.01em;line-height:1.1}
+.brand small{display:block;font-size:9.5px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);line-height:1.3}
+.nav-links{display:flex;gap:22px;margin-left:8px}
+.nav-links a{font-size:13px;color:var(--muted);font-weight:500}
+.nav-links a:hover,.nav-links a.active{color:var(--text)}
 .nav-cta{margin-left:auto;display:flex;gap:8px;align-items:center}
-.btn{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:550;border-radius:8px;padding:8px 14px;border:1px solid transparent;cursor:pointer;transition:background .12s ease,border-color .12s;white-space:nowrap}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;font-family:var(--sans);font-size:13px;font-weight:600;border-radius:6px;padding:8px 13px;border:1px solid transparent;cursor:pointer;transition:background .14s,border-color .14s,color .14s;white-space:nowrap}
 .btn-primary{background:var(--accent);color:#fff}
-.btn-primary:hover{background:var(--accent-hover)}
-.btn-ghost{background:var(--surface);border-color:var(--border);color:var(--text)}
-.btn-ghost:hover{background:var(--hover);border-color:var(--border2)}
-.btn-lg{padding:10px 18px;font-size:14px}
-.hero{text-align:left;padding:72px 0 8px}
-.pill{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11.5px;font-weight:500;color:var(--muted);background:var(--surface);border:1px solid var(--border);border-radius:999px;padding:5px 12px}
-.pill .dot{width:6px;height:6px;border-radius:50%;background:var(--green)}
-.hero h1{font-size:clamp(34px,5vw,52px);line-height:1.08;letter-spacing:-.035em;font-weight:650;max-width:800px;margin:22px 0 0}
-.hero h1 .grad{background:none;color:var(--accent);-webkit-background-clip:initial;background-clip:initial}
-.hero h1 .mono{font-family:var(--mono);font-size:.8em;letter-spacing:-.03em;font-weight:600}
-.hero p.sub{color:var(--muted);font-size:16.5px;line-height:1.65;max-width:640px;margin:18px 0 0}
+.btn-primary:hover{background:#3d7bef;color:#fff}
+.btn-ghost{background:var(--panel);border-color:var(--line);color:var(--text)}
+.btn-ghost:hover{background:var(--panel2);border-color:#2d3646;color:var(--text)}
+.btn-lg{padding:10px 17px;font-size:13.5px}
+.btn svg{width:14px;height:14px;flex:none}
+.btn:disabled{opacity:.55;cursor:wait}
+
+/* Hero */
+.hero{padding:76px 0 0;display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,.95fr);gap:56px;align-items:center}
+.status-chip{display:inline-flex;align-items:center;gap:8px;font-family:var(--mono);font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 11px}
+.status-chip .dot{width:6px;height:6px;border-radius:50%;background:var(--dim);flex:none}
+.status-chip.ok .dot{background:var(--green)}
+.status-chip.warn .dot{background:var(--amber)}
+.status-chip.bad .dot{background:var(--red)}
+h1{font-size:clamp(36px,5vw,54px);line-height:1.06;letter-spacing:-.04em;font-weight:650;margin:22px 0 0;max-width:620px}
+.hero p.sub{color:var(--muted);font-size:16px;line-height:1.7;max-width:560px;margin:18px 0 0}
 .hero p.sub strong{color:var(--text);font-weight:600}
-.hero-cta{display:flex;gap:10px;justify-content:flex-start;flex-wrap:wrap;margin-top:28px}
-.hero-note{margin-top:14px;font-size:12px;color:var(--muted2);font-family:var(--mono)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);margin:40px 0 0;border:1px solid var(--border);border-radius:10px;background:var(--surface);overflow:hidden}
-.stat{padding:16px 18px;text-align:left;border-right:1px solid var(--border)}
-.stat:last-child{border-right:none}
-.stat b{display:block;font-family:var(--mono);font-size:17px;font-weight:600;letter-spacing:-.01em}
-.stat span{font-size:11px;color:var(--muted2);text-transform:uppercase;letter-spacing:.08em}
-.tester{margin:40px 0 0;text-align:left;background:var(--surface);border:1px solid var(--border);border-radius:12px;overflow:hidden}
-.tester-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--border);background:transparent;flex-wrap:wrap}
-.win-dots{display:flex;gap:6px}
-.win-dots i{width:10px;height:10px;border-radius:50%;display:block;background:#2a2e37}
-.tester-title{font-family:var(--mono);font-size:12px;color:var(--muted)}
-.tabs{display:flex;gap:2px;margin-left:auto;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:2px;flex-wrap:wrap}
-.tab{font-size:12.5px;font-weight:550;color:var(--muted);background:transparent;border:none;border-radius:6px;padding:5px 11px;cursor:pointer;font-family:var(--sans)}
+.hero-cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}
+.hero-note{margin-top:16px;font-family:var(--mono);font-size:11.5px;color:var(--dim)}
+
+/* Hero visual */
+.hero-visual{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;font-family:var(--mono)}
+.hv-head{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line-soft);font-size:11px;color:var(--dim)}
+.hv-head .dot{width:7px;height:7px;border-radius:50%;background:var(--green)}
+.hv-head .right{margin-left:auto;color:var(--muted)}
+.hv-body{padding:18px 18px 16px}
+.hv-line{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted);padding:5px 0}
+.hv-line .k{color:var(--accent2)}
+.hv-line .v{color:var(--text)}
+.hv-badge{margin-left:auto;font-size:10px;color:var(--green);border:1px solid rgba(63,185,80,.3);background:rgba(63,185,80,.08);border-radius:4px;padding:2px 7px}
+.hv-url{margin-top:14px;background:var(--inset);border:1px solid var(--line);border-radius:6px;padding:11px 12px;display:flex;align-items:center;gap:8px}
+.hv-url a{font-size:12px;color:var(--accent2);word-break:break-all;flex:1}
+.hv-url .tag{font-size:9.5px;color:var(--dim);border:1px solid var(--line);border-radius:4px;padding:2px 6px;flex:none}
+.hv-conn{height:34px;position:relative;margin:2px 0}
+.hv-conn svg{width:100%;height:100%;display:block}
+.hv-conn .flow{stroke:var(--accent);stroke-width:1.2;stroke-dasharray:4 5;opacity:.65;animation:dash 1.6s linear infinite}
+@keyframes dash{to{stroke-dashoffset:-18}}
+.hv-target{background:var(--inset);border:1px solid var(--line);border-radius:6px;padding:11px 12px;display:flex;align-items:center;gap:10px;font-size:12px}
+.hv-target .ico{width:22px;height:22px;border:1px solid var(--line);border-radius:5px;display:grid;place-items:center;color:var(--muted);flex:none}
+.hv-target .ico svg{width:12px;height:12px}
+.hv-target .label{color:var(--dim);font-size:10px;text-transform:uppercase;letter-spacing:.08em}
+.hv-target .val{color:var(--text);font-size:12px;word-break:break-all}
+.hv-foot{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:11px;color:var(--dim)}
+.hv-bar{height:3px;background:var(--line);border-radius:2px;flex:1;overflow:hidden}
+.hv-bar i{display:block;height:100%;width:100%;background:var(--accent);opacity:.7;transform-origin:left;animation:shrink 300s linear forwards}
+@keyframes shrink{to{transform:scaleX(0)}}
+
+/* Section shell */
+section.block{padding:84px 0 0}
+.eyebrow{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+h2.title{font-size:clamp(24px,3.2vw,32px);letter-spacing:-.03em;line-height:1.2;font-weight:650;margin-top:10px}
+p.lead{color:var(--muted);max-width:640px;margin-top:12px;font-size:15px;line-height:1.7}
+
+/* Playground */
+.playground{margin-top:34px;background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.pg-head{display:flex;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--line-soft);flex-wrap:wrap}
+.method{font-family:var(--mono);font-size:10px;font-weight:700;letter-spacing:.06em;color:var(--green);background:rgba(63,185,80,.09);border:1px solid rgba(63,185,80,.28);border-radius:4px;padding:3px 7px}
+.pg-endpoint{font-family:var(--mono);font-size:12px;color:var(--muted);word-break:break-all}
+.pg-mode{margin-left:auto;font-family:var(--mono);font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:3px 8px;flex:none}
+.pg-mode.live{color:var(--green);border-color:rgba(63,185,80,.3)}
+.pg-mode.demo{color:var(--amber);border-color:rgba(210,153,34,.3)}
+.tabs{display:flex;gap:2px;background:var(--inset);border:1px solid var(--line);border-radius:6px;padding:2px;flex-wrap:wrap}
+.tab{font-family:var(--sans);font-size:12px;font-weight:550;color:var(--muted);background:transparent;border:0;border-radius:4px;padding:5px 10px;cursor:pointer}
 .tab:hover{color:var(--text)}
-.tab.active{background:var(--hover);color:var(--text);box-shadow:inset 0 0 0 1px var(--border2)}
-.copy-btn{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:550;color:var(--muted);background:transparent;border:1px solid var(--border);border-radius:7px;padding:6px 11px;cursor:pointer}
-.copy-btn:hover{color:var(--text);background:var(--hover)}
-.copy-btn.ok{color:var(--accent);border-color:rgba(59,130,246,0.45)}
-.tester-body{padding:16px 16px 4px}
-.mode-switch{display:flex;gap:2px;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:2px;width:fit-content;margin-bottom:14px}
-.mode-btn{font-size:12.5px;font-weight:550;color:var(--muted);background:transparent;border:none;border-radius:6px;padding:6px 13px;cursor:pointer;font-family:var(--sans)}
+.tab.active{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.pg-body{padding:18px}
+.mode-switch{display:inline-flex;gap:2px;background:var(--inset);border:1px solid var(--line);border-radius:6px;padding:2px;margin-bottom:18px}
+.mode-btn{font-family:var(--sans);font-size:12px;font-weight:550;color:var(--muted);background:transparent;border:0;border-radius:4px;padding:6px 13px;cursor:pointer}
 .mode-btn:hover{color:var(--text)}
-.mode-btn.active{background:var(--hover);color:var(--text);box-shadow:inset 0 0 0 1px var(--border2)}
-.field{margin-bottom:12px}
-.field label{display:block;font-size:11px;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted2);margin-bottom:6px}
-.field input{width:100%;background:var(--bg);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:var(--mono);font-size:13px;padding:10px 12px;outline:none}
-.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px rgba(59,130,246,0.22)}
-pre.code{background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:14px 16px;overflow:auto;font-family:var(--mono);font-size:12.8px;line-height:1.65;color:#c9ced6;min-height:112px}
-pre.code .k{color:#9db4d8}pre.code .s{color:#9ecb9b}pre.code .m{color:#d8b26e}pre.code .n{color:#d8b26e}pre.code .c{color:#5c606a;font-style:italic}pre.code .f{color:#8ab4f8}
-.tester-actions{display:flex;gap:10px;align-items:center;padding:12px 16px 16px;flex-wrap:wrap}
-.send-btn{background:var(--accent);color:#fff;border:none;font-weight:600;font-size:13.5px;border-radius:8px;padding:10px 16px;cursor:pointer;display:inline-flex;gap:7px;align-items:center}
-.send-btn:hover{background:var(--accent-hover)}
-.send-btn:disabled{opacity:.55;cursor:wait}
-.tester-hint{font-size:12px;color:var(--muted2);font-family:var(--mono)}
-.response{border-top:1px solid var(--border);background:var(--inset);padding:14px 16px 16px;display:none}
+.mode-btn.active{background:var(--panel2);color:var(--text);box-shadow:inset 0 0 0 1px var(--line)}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.field label{display:block;font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dim);margin-bottom:7px}
+.field input{width:100%;background:var(--inset);border:1px solid var(--line);border-radius:6px;color:var(--text);font-family:var(--mono);font-size:12.5px;padding:10px 12px;outline:none;transition:border-color .14s,box-shadow .14s}
+.field input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.field input::placeholder{color:#5c6575}
+.field-note{margin-top:7px;font-size:11.5px;color:var(--dim);line-height:1.5}
+.code-wrap{margin-top:16px;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--inset)}
+.code-head{display:flex;align-items:center;gap:8px;padding:7px 11px;border-bottom:1px solid var(--line-soft);font-family:var(--mono);font-size:10.5px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
+.code-head .copy-btn{margin-left:auto}
+.copy-btn{font-family:var(--sans);font-size:11.5px;font-weight:550;color:var(--muted);background:transparent;border:1px solid var(--line);border-radius:5px;padding:5px 9px;cursor:pointer;transition:color .14s,border-color .14s,background .14s}
+.copy-btn:hover{color:var(--text);background:var(--panel2);border-color:#2d3646}
+.copy-btn.ok{color:var(--accent2);border-color:rgba(75,140,255,.45)}
+pre.code{background:var(--inset);padding:14px 15px;overflow:auto;font-family:var(--mono);font-size:12.2px;line-height:1.7;color:#c8cfdb;min-height:104px;margin:0}
+pre.code .k{color:#9db4d8}pre.code .s{color:#9ecb9b}pre.code .n{color:#d8b26e}pre.code .f{color:#8ab4f8}
+.pg-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.send-btn{background:var(--accent);color:#fff;border:0;font-family:var(--sans);font-weight:600;font-size:13px;border-radius:6px;padding:10px 16px;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.send-btn:hover{background:#3d7bef}
+.send-btn:disabled{opacity:.6;cursor:wait}
+.spinner{width:12px;height:12px;border:2px solid rgba(255,255,255,.35);border-top-color:#fff;border-radius:50%;animation:spin .7s linear infinite;display:none}
+.send-btn.loading .spinner{display:block}
+@keyframes spin{to{transform:rotate(360deg)}}
+.tester-hint{font-family:var(--mono);font-size:11.5px;color:var(--dim);line-height:1.5}
+.tester-hint.error{color:var(--red)}
+.tester-hint.ok{color:var(--green)}
+
+/* Response inspector */
+.response{border-top:1px solid var(--line);background:var(--inset);padding:16px 18px 18px;display:none}
 .response.show{display:block}
-.resp-head{display:flex;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}
-.status-badge{font-family:var(--mono);font-size:11.5px;font-weight:600;border-radius:6px;padding:3px 9px;background:var(--accent-soft);color:#7aa8f8;border:1px solid rgba(59,130,246,0.30)}
-.status-badge.err{background:rgba(248,113,113,0.10);color:var(--red);border-color:rgba(248,113,113,0.30)}
-.resp-head .lbl{font-size:11px;font-weight:600;letter-spacing:.12em;color:var(--muted2)}
-.countdown{margin-left:auto;font-family:var(--mono);font-size:12px;color:var(--muted)}
-.preview-link{display:flex;gap:8px;align-items:center;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px;flex-wrap:wrap}
-.preview-link a{font-family:var(--mono);font-size:13px;color:#7aa8f8;word-break:break-all}
-.preview-link .copy-btn{margin-left:auto}
-.bridge-row{display:flex;gap:8px;align-items:flex-start;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:10px 12px;margin-bottom:10px;flex-wrap:wrap}
-.bridge-row code{font-family:var(--mono);font-size:12px;color:#c9ced6;word-break:break-all;flex:1 1 320px;line-height:1.55}
+.response-empty{border-top:1px solid var(--line);background:var(--inset);padding:22px 18px;color:var(--dim);font-family:var(--mono);font-size:12px;display:flex;align-items:center;gap:10px}
+.response-empty .mark{width:18px;height:18px;border:1px solid var(--line);border-radius:4px;display:grid;place-items:center;flex:none;color:var(--dim)}
+.response-empty .mark svg{width:11px;height:11px}
+.resp-head{display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap}
+.resp-head .lbl{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.12em;color:var(--dim);text-transform:uppercase}
+.status-badge{font-family:var(--mono);font-size:11px;font-weight:600;border-radius:4px;padding:3px 8px;background:var(--accent-soft);color:var(--accent2);border:1px solid rgba(75,140,255,.3)}
+.status-badge.err{background:rgba(248,81,73,.09);color:var(--red);border-color:rgba(248,81,73,.3)}
+.status-badge.ok{background:rgba(63,185,80,.09);color:var(--green);border-color:rgba(63,185,80,.3)}
+.countdown{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted)}
+.preview-link{display:flex;gap:8px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:10px;flex-wrap:wrap}
+.preview-link a{font-family:var(--mono);font-size:12px;color:var(--accent2);word-break:break-all;flex:1;min-width:180px}
+.preview-link .copy-btn{flex:none}
+.bridge-row{display:flex;gap:8px;align-items:flex-start;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:10px 12px;margin-bottom:10px;flex-wrap:wrap}
+.bridge-row code{font-family:var(--mono);font-size:11.5px;color:#c8cfdb;word-break:break-all;flex:1 1 300px;line-height:1.6}
 .bridge-row .copy-btn{flex:none}
-section.block{padding:72px 0 0}
-.eyebrow{font-family:var(--mono);font-size:11px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--muted2);text-align:left}
-h2.title{font-size:clamp(24px,3.4vw,32px);letter-spacing:-.025em;text-align:left;margin-top:10px;line-height:1.2;font-weight:650}
-p.lead{color:var(--muted);text-align:left;max-width:640px;margin:12px 0 0;font-size:15.5px}
-.steps{display:block;margin-top:32px;border-top:1px solid var(--border)}
-.step{display:grid;grid-template-columns:52px 230px 1fr;gap:20px;align-items:start;padding:22px 4px;border-bottom:1px solid var(--border);background:transparent;position:relative}
-.step .num{font-family:var(--mono);width:auto;height:auto;border-radius:0;background:none;border:none;color:var(--muted2);font-weight:600;display:block;font-size:13px;margin:0;padding-top:2px}
-.step h3{font-size:15px;font-weight:600;margin-bottom:6px;letter-spacing:-.01em}
-.step p{color:var(--muted);font-size:14px;line-height:1.65}
-.step code{color:#9db4d8;font-size:12.5px}
-.step .arrow{display:none}
-.features-inner{max-width:1024px;margin-inline:auto;padding-inline:24px}
-.features{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:32px}
-.feature{display:flex;gap:16px;align-items:flex-start;padding:22px;background:var(--surface);border:1px solid var(--border);border-radius:10px}
-.feature:hover{background:var(--hover)}
-.ficon{width:34px;height:34px;flex:none;border-radius:8px;display:grid;place-items:center;background:var(--surface);border:1px solid var(--border);color:var(--muted)}
-.ficon svg{width:17px;height:17px}
-.feature h3{font-size:15px;font-weight:600;margin-bottom:5px;letter-spacing:-.01em}
-.feature p{color:var(--muted);font-size:14px;line-height:1.65}
-.feature code{color:#9db4d8;font-size:12.5px}
-.sec-grid{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:32px;align-items:start}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:22px}
-.card h3{font-size:15px;font-weight:600;margin-bottom:12px;letter-spacing:-.01em}
-.card p{color:var(--muted);font-size:14px;margin-bottom:12px}
-.card ul{list-style:none}
-.card li{color:var(--muted);font-size:13.5px;padding:8px 0 8px 20px;position:relative;border-bottom:1px solid rgba(255,255,255,0.06)}
-.card li:last-child{border-bottom:none}
-.card li::before{content:"";position:absolute;left:2px;top:16px;width:5px;height:5px;border-radius:1px;background:var(--accent)}
-.card li code{color:#9db4d8;font-size:12px}
-.card li b{color:var(--text)}
-table.mini{width:100%;border-collapse:collapse;font-size:13px}
-table.mini th{text-align:left;color:var(--muted2);font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;padding:8px 10px;border-bottom:1px solid var(--border)}
-table.mini td{padding:9px 10px;border-bottom:1px solid rgba(255,255,255,0.06);color:var(--muted)}
-table.mini td:first-child{font-family:var(--mono);color:var(--text);font-size:12.5px}
-.cta-band{margin-top:72px;border:1px solid var(--border);border-radius:12px;padding:36px;text-align:left;background:var(--surface)}
-.cta-band h2{font-size:clamp(24px,3.4vw,32px);letter-spacing:-.025em;font-weight:650}
-.cta-band p{color:var(--muted);margin:12px 0 24px;max-width:560px;font-size:15px}
-.cta-band .hero-cta{margin-top:0}
-footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;color:var(--muted2);font-size:13px}
-.foot-in{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
-.foot-in nav{display:flex;gap:20px;margin-left:auto;flex-wrap:wrap}
-.foot-in a:hover{color:var(--text)}
-@media (max-width:900px){
-  .sec-grid{grid-template-columns:1fr}
-  .nav-links{display:none}
-  .hero{padding-top:48px}
-  .stats{grid-template-columns:1fr 1fr}
-  .stat{border-bottom:1px solid var(--border)}
-  .step{grid-template-columns:36px 1fr}
-  .step p{grid-column:2}
-  .features{grid-template-columns:1fr}
-  .features-inner{padding-inline:0}
+
+/* Flow diagram */
+.flow{margin-top:32px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.flow-node{position:relative;padding:20px 16px 20px 0;min-width:0}
+.flow-node:not(:last-child)::after{content:"";position:absolute;top:27px;right:8px;width:14px;height:1px;background:var(--line)}
+.flow-node:not(:last-child)::before{content:"";position:absolute;top:24px;right:3px;width:6px;height:6px;border-top:1px solid var(--accent);border-right:1px solid var(--accent);transform:rotate(45deg);opacity:.7}
+.flow-num{font-family:var(--mono);font-size:10px;color:var(--dim);letter-spacing:.08em}
+.flow-node h3{font-size:13.5px;font-weight:600;margin:8px 0 6px;letter-spacing:-.01em;line-height:1.35}
+.flow-node p{font-size:12.5px;color:var(--muted);line-height:1.6}
+.flow-node code{font-size:11px;color:#9db4d8;word-break:break-word}
+
+/* Feature grid */
+.feature-grid{margin-top:30px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0 24px}
+.feature{padding:18px 0 20px;border-top:1px solid var(--line);min-width:0}
+.feature .ficon{width:20px;height:20px;color:var(--accent2);margin-bottom:12px}
+.feature .ficon svg{width:18px;height:18px;display:block}
+.feature h3{font-size:13.5px;font-weight:600;letter-spacing:-.01em;margin-bottom:6px}
+.feature p{font-size:12.5px;color:var(--muted);line-height:1.65}
+.feature code{font-size:11px;color:#9db4d8}
+
+/* Security overview */
+.sec-grid{margin-top:30px;display:grid;grid-template-columns:1fr 1fr;gap:32px}
+.sec-col h3{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sec-list{list-style:none}
+.sec-list li{padding:12px 0;border-bottom:1px solid var(--line-soft);font-size:13px;color:var(--muted);line-height:1.6}
+.sec-list li b{color:var(--text);font-weight:600}
+.sec-list li code{font-size:11.5px;color:#9db4d8}
+.sec-note{margin-top:14px;font-size:12px;color:var(--dim);line-height:1.65}
+
+/* Open source */
+.oss{margin-top:30px;border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:26px 28px;display:grid;grid-template-columns:1.2fr .8fr;gap:32px;align-items:start}
+.oss h3{font-size:18px;font-weight:650;letter-spacing:-.02em}
+.oss p{color:var(--muted);font-size:13.5px;margin-top:10px;line-height:1.7;max-width:560px}
+.oss-points{list-style:none;margin-top:18px;display:grid;grid-template-columns:1fr 1fr;gap:10px 20px}
+.oss-points li{font-size:12.5px;color:var(--muted);padding-left:16px;position:relative}
+.oss-points li::before{content:"";position:absolute;left:0;top:8px;width:5px;height:5px;border-radius:1px;background:var(--accent)}
+.oss-side{border-left:1px solid var(--line);padding-left:28px}
+.oss-repo{font-family:var(--mono);font-size:12px;color:var(--accent2);word-break:break-all;display:block;margin-bottom:14px}
+.oss-badges{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.oss-badge{font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:3px 8px}
+
+/* Closing CTA */
+.cta-band{margin-top:84px;border-top:1px solid var(--line);padding:34px 0 0;display:flex;align-items:flex-end;gap:24px;flex-wrap:wrap}
+.cta-band h2{font-size:clamp(22px,3vw,30px);letter-spacing:-.03em;font-weight:650;line-height:1.2}
+.cta-band p{color:var(--muted);font-size:14px;max-width:520px;margin-top:10px}
+.cta-band .hero-cta{margin:0 0 0 auto}
+
+/* Footer */
+footer{margin-top:72px;border-top:1px solid var(--line);padding:30px 0 44px;color:var(--dim);font-size:12.5px}
+.foot-grid{display:grid;grid-template-columns:1.4fr repeat(3,1fr);gap:28px}
+.foot-brand .brand{margin-bottom:10px}
+.foot-brand p{font-size:12px;line-height:1.7;max-width:280px}
+.foot-col h4{font-family:var(--mono);font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim);margin-bottom:10px}
+.foot-col a{display:block;padding:3px 0;color:var(--muted)}
+.foot-col a:hover{color:var(--text)}
+.foot-bottom{margin-top:28px;padding-top:18px;border-top:1px solid var(--line-soft);display:flex;gap:16px;flex-wrap:wrap;align-items:center}
+.foot-bottom code{font-size:11.5px;color:var(--muted)}
+
+/* Responsive */
+@media(max-width:1000px){
+  .hero{grid-template-columns:1fr;gap:36px;padding-top:56px}
+  .hero-visual{max-width:620px}
+  .feature-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .flow{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .flow-node:nth-child(3)::after,.flow-node:nth-child(3)::before{display:none}
 }
-@media (max-width:560px){
+@media(max-width:760px){
+  .nav-links{display:none}
   .nav-cta .btn-ghost{display:none}
-  .tabs{margin-left:0}
-  .cta-band{padding:26px 22px}
+  .sec-grid{grid-template-columns:1fr;gap:24px}
+  .oss{grid-template-columns:1fr;gap:22px;padding:22px}
+  .oss-side{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:20px}
+  .foot-grid{grid-template-columns:1fr 1fr}
+  .cta-band .hero-cta{margin-left:0}
+}
+@media(max-width:560px){
+  .wrap{padding:0 16px}
+  .nav-in{padding:0 16px}
+  .hero{padding-top:44px}
+  .fields{grid-template-columns:1fr}
+  .flow{grid-template-columns:1fr}
+  .flow-node{padding:16px 0}
+  .flow-node:not(:last-child)::after,.flow-node:not(:last-child)::before{display:none}
+  .feature-grid{grid-template-columns:1fr}
+  .oss-points{grid-template-columns:1fr}
+  .foot-grid{grid-template-columns:1fr}
+  .pg-head{gap:8px}
+  .pg-mode{margin-left:0}
+  .tabs{width:100%}
+  .tab{flex:1;padding:6px 4px;font-size:11px}
+  .countdown{margin-left:0;width:100%}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  html{scroll-behavior:auto}
 }
 </style>
 </head>
 <body>
-<div class="bg-glow"></div><div class="bg-grid"></div>
 <header class="nav">
   <div class="nav-in">
-    <a class="brand" href="/">
+    <a class="brand" href="/" aria-label="Meldrix Temp Preview home">
       <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18V6l7 8 7-8v12"/></svg></span>
       <span><span class="bname">Meldrix</span><small>Temp Preview</small></span>
     </a>
-    <nav class="nav-links">
-      <a href="/docs">Docs</a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/docs">Documentation</a>
+      <a href="#tester">API Playground</a>
       <a href="/status">Status</a>
-      <a href="#how">How It Works</a>
-      <a href="#security">Security</a>
-      <a href="#features">Features</a>
+      <a href="https://github.com/fahadmia02317/mmtunel" target="_blank" rel="noopener">GitHub</a>
     </nav>
     <div class="nav-cta">
       <a class="btn btn-ghost" href="/status">Status</a>
-      <a class="btn btn-ghost" href="/docs">API Docs</a>
       <a class="btn btn-primary" href="#tester">Get Started</a>
     </div>
   </div>
 </header>
 
 <main class="wrap">
-  <div class="hero">
-    <span class="pill"><span class="dot"></span> Instant temporary previews &middot; No download &middot; No login flow</span>
-    <h1>Any URL becomes a live<br>temporary subdomain.<br><span class="grad mono">https://&lt;id&gt;.p.meldrixai.xyz</span></h1>
-    <p class="sub">POST a target URL with a Meldrix API key. Get a wildcard subdomain that proxies to it for a <strong>configurable lifetime</strong> (300 seconds by default). No CLI, no project, no login flow.</p>
-    <div class="hero-cta">
-      <a class="btn btn-primary btn-lg" href="/docs">Explore Docs <span aria-hidden="true">&rarr;</span></a>
-      <a class="btn btn-ghost btn-lg" href="#tester">Try Live Request</a>
+  <section class="hero" aria-labelledby="hero-title">
+    <div>
+      <span class="status-chip" id="heroStatus"><span class="dot"></span><span id="heroStatusText">Checking service</span></span>
+      <h1 id="hero-title">Instant previews.<br>Without the setup.</h1>
+      <p class="sub">Create a temporary public URL for any reachable app with <strong>one authenticated API request</strong>. No CLI, no tunnel client, no dashboard — just a preview that expires on your terms.</p>
+      <div class="hero-cta">
+        <a class="btn btn-primary btn-lg" href="/docs">Explore Documentation <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a>
+        <a class="btn btn-ghost btn-lg" href="#tester">Try Live Playground</a>
+      </div>
+      <p class="hero-note">POST /api/temp-preview &middot; Authorization: Bearer &lt;API_KEY&gt; &middot; 201 Created</p>
     </div>
-    <p class="hero-note">POST /api/temp-preview &middot; Authorization: Bearer &lt;API_KEY&gt; &middot; 201 in milliseconds</p>
-    <div class="stats">
-      <div class="stat"><b>Configurable</b><span>Default TTL 300s</span></div>
-      <div class="stat"><b>0</b><span>Downloads required</span></div>
-      <div class="stat"><b>0</b><span>Login flows</span></div>
-      <div class="stat"><b>1</b><span>API call to preview</span></div>
-    </div>
-  </div>
-  <div class="tester" id="tester">
-    <div class="tester-head">
-      <span class="win-dots"><i></i><i></i><i></i></span>
-      <span class="tester-title">POST https://p.meldrixai.xyz/api/temp-preview</span>
-      <div class="tabs" role="tablist" aria-label="Code language">
-        <button class="tab active" data-lang="curl" role="tab">cURL</button>
-        <button class="tab" data-lang="powershell" role="tab">PowerShell</button>
-        <button class="tab" data-lang="javascript" role="tab">Node.js</button>
-        <button class="tab" data-lang="python" role="tab">Python</button>
-      </div>
-      <button class="copy-btn" id="copyCodeBtn" type="button">Copy</button>
-    </div>
-    <div class="tester-body">
-      <div class="mode-switch" role="tablist" aria-label="Preview mode">
-        <button class="mode-btn active" data-mode="public" type="button">Public URL</button>
-        <button class="mode-btn" data-mode="localhost" type="button">Localhost Bridge</button>
-      </div>
-      <div class="field">
-        <label for="apiKeyInput">API Key</label>
-        <input id="apiKeyInput" type="text" value="" placeholder="YOUR_MELDRIX_API_KEY" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="field" id="targetField">
-        <label for="targetInput">Target URL</label>
-        <input id="targetInput" type="text" value="https://example.com" autocomplete="off" spellcheck="false">
-      </div>
-      <div class="field" id="localPortField" style="display:none">
-        <label for="localPortInput">Local Port</label>
-        <input id="localPortInput" type="text" value="3000" autocomplete="off" spellcheck="false">
-        <p style="margin-top:6px;font-size:12px;color:#5c606a">Your app runs on this port on your machine. The bridge forwards it after you run the bridge command from the response.</p>
-      </div>
-      <pre class="code" id="codeBlock" aria-live="polite"></pre>
-    </div>
-    <div class="tester-actions">
-      <button class="send-btn" id="sendBtn" type="button">Send Request <span aria-hidden="true">&rarr;</span></button>
-      <span class="tester-hint" id="testerHint">Live mode when served by the preview API. On static hosting, a demo response is generated locally.</span>
-    </div>
-    <div class="response" id="responseBox">
-      <div class="resp-head">
-        <span class="lbl">RESPONSE</span>
-        <span class="status-badge" id="statusBadge">201 Created</span>
-        <span class="countdown" id="countdown"></span>
-        <button class="copy-btn" id="copyRespBtn" type="button">Copy JSON</button>
-      </div>
-      <div class="preview-link" id="previewLinkRow" style="display:none">
-        <a id="previewLink" href="#" target="_blank" rel="noopener"></a>
-        <button class="copy-btn" id="copyLinkBtn" type="button">Copy link</button>
-      </div>
-      <div class="bridge-row" id="bridgeRow" style="display:none">
-        <code id="bridgeCommandText"></code>
-        <button class="copy-btn" id="copyBridgeBtn" type="button">Copy bridge command</button>
-      </div>
-      <pre class="code" id="responseBlock"></pre>
-    </div>
-  </div>
-  <section class="block" id="how">
-    <p class="eyebrow">How It Works</p>
-    <h2 class="title">Three steps. One link.</h2>
-    <p class="lead">One API call creates the route. The service proxies traffic to your target, then deletes the route at expiry. No agent, no project, no login flow.</p>
-    <div class="steps">
-      <div class="step">
-        <div class="num">1</div><span class="arrow">&rarr;</span>
-        <h3>Send one request</h3>
-        <p>From Meldrix backend code, call <code>POST /api/temp-preview</code> with <code>Authorization: Bearer &lt;API_KEY&gt;</code> and a JSON body containing <code>target_url</code>.</p>
-      </div>
-      <div class="step">
-        <div class="num">2</div><span class="arrow">&rarr;</span>
-        <h3>Get a wildcard subdomain</h3>
-        <p>The service generates a short random slug and returns <code>201</code> with <code>preview_url</code> like <code>https://pv-65gz4d93.p.meldrixai.xyz</code> and an <code>expires_at</code> timestamp based on the configured TTL (300s by default).</p>
-      </div>
-      <div class="step">
-        <div class="num">3</div>
-        <h3>Share it, then it vanishes</h3>
-        <p>Anyone opening the link is reverse-proxied to your target, WebSockets included. At expiry the route is deleted and the URL returns <code>410 Gone</code>. Nothing to clean up.</p>
+    <div class="hero-visual" aria-label="Preview request flow illustration">
+      <div class="hv-head"><span class="dot"></span><span>preview request</span><span class="right" id="hvDomain">p.meldrixai.xyz</span></div>
+      <div class="hv-body">
+        <div class="hv-line"><span class="k">POST</span><span class="v">/api/temp-preview</span><span class="hv-badge">201</span></div>
+        <div class="hv-line"><span class="k">target_url</span><span class="v">https://staging.example.com</span></div>
+        <div class="hv-url"><a href="#" id="hvPreviewUrl" onclick="return false">https://pv-7k2m9q4x.p.meldrixai.xyz</a><span class="tag">TTL</span></div>
+        <div class="hv-conn" aria-hidden="true">
+          <svg viewBox="0 0 400 34" preserveAspectRatio="none">
+            <path class="flow" d="M200 0 C200 12 200 22 200 34" fill="none"/>
+            <circle cx="200" cy="17" r="2.5" fill="#4b8cff" opacity=".8"/>
+          </svg>
+        </div>
+        <div class="hv-target">
+          <span class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/></svg></span>
+          <span><span class="label">reverse proxy</span><br><span class="val">your application</span></span>
+        </div>
+        <div class="hv-foot"><span id="hvTtl">expires in 05:00</span><span class="hv-bar"><i></i></span><span>410 Gone</span></div>
       </div>
     </div>
   </section>
 
-  <section class="block" id="features">
-   <div class="features-inner">
-    <p class="eyebrow">Capabilities</p>
-    <h2 class="title">Short-lived by design</h2>
-    <div class="features">
-      <div class="feature">
-        <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg></div>
-        <div><h3>Zero CLI or binary download</h3><p>Nothing to install on any machine. No local agent and no daemon to run. If you can send an HTTPS request, you can create a preview.</p></div>
+  <section class="block" id="tester" aria-labelledby="tester-title">
+    <p class="eyebrow">API Playground</p>
+    <h2 class="title" id="tester-title">Send a real request.</h2>
+    <p class="lead">Choose a mode, enter your key, and inspect the response. Requests go to the API on this origin — errors are shown exactly as the server returns them.</p>
+
+    <div class="playground">
+      <div class="pg-head">
+        <span class="method">POST</span>
+        <span class="pg-endpoint" id="pgEndpoint">https://p.meldrixai.xyz/api/temp-preview</span>
+        <span class="pg-mode" id="pgMode">LIVE</span>
+        <div class="tabs" role="tablist" aria-label="Code language">
+          <button class="tab active" data-lang="curl" role="tab">cURL</button>
+          <button class="tab" data-lang="powershell" role="tab">PowerShell</button>
+          <button class="tab" data-lang="javascript" role="tab">Node.js</button>
+          <button class="tab" data-lang="python" role="tab">Python</button>
+        </div>
       </div>
-      <div class="feature">
-        <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="m9 15 2 2 4-4"/></svg></div>
-        <div><h3>No project setup, no login screen</h3><p>Skip project creation and interactive browser login flows entirely. Authentication is a single API key header tied to Meldrix — <code>Bearer</code> or <code>X-API-Key</code>.</p></div>
+      <div class="pg-body">
+        <div class="mode-switch" role="tablist" aria-label="Preview mode">
+          <button class="mode-btn active" data-mode="public" type="button">Public URL</button>
+          <button class="mode-btn" data-mode="localhost" type="button">Localhost Bridge</button>
+        </div>
+        <div class="fields">
+          <div class="field">
+            <label for="apiKeyInput">API Key</label>
+            <input id="apiKeyInput" type="text" value="" placeholder="YOUR_MELDRIX_API_KEY" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field" id="targetField">
+            <label for="targetInput">Target URL</label>
+            <input id="targetInput" type="text" value="https://example.com" autocomplete="off" spellcheck="false">
+          </div>
+          <div class="field" id="localPortField" style="display:none">
+            <label for="localPortInput">Local Port</label>
+            <input id="localPortInput" type="text" value="3000" autocomplete="off" spellcheck="false">
+            <p class="field-note">Your app runs on this port. Run the bridge command from the response on that machine.</p>
+          </div>
+        </div>
+        <div class="code-wrap">
+          <div class="code-head"><span id="codeLangLabel">cURL</span><button class="copy-btn" id="copyCodeBtn" type="button">Copy</button></div>
+          <pre class="code" id="codeBlock" aria-live="polite"></pre>
+        </div>
+        <div class="pg-actions">
+          <button class="send-btn" id="sendBtn" type="button"><span class="spinner" aria-hidden="true"></span><span id="sendLabel">Send Request</span></button>
+          <span class="tester-hint" id="testerHint">Live mode when served by the preview API. Static hosting uses an explicitly labelled demo.</span>
+        </div>
       </div>
-      <div class="feature">
-        <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg></div>
-        <div><h3>Configurable TTL &amp; cleanup</h3><p>Every preview uses <code>DEFAULT_TTL_SECONDS</code> (300 by default). Requests may set <code>ttl_seconds</code> between <code>MIN_TTL_SECONDS</code> (5) and <code>MAX_TTL_SECONDS</code> (3600); out-of-range values are rejected with <code>400</code>. Expiry is tracked to the second; the subdomain is released and traffic stops with <code>410 Gone</code>.</p></div>
+      <div class="response-empty" id="responseEmpty">
+        <span class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3"/><path d="m16 9 4 3-4 3"/></svg></span>
+        <span>No response yet — send a request to inspect status, headers and body.</span>
       </div>
-      <div class="feature">
-        <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg></div>
-        <div><h3>SSRF protection &amp; rate limits</h3><p>Private, loopback and cloud-metadata targets are blocked at creation and re-checked per request. Per-key rate limits and concurrent-preview caps keep abuse from exhausting the service.</p></div>
-      </div>
-      <div class="feature">
-        <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 9l-4 3 4 3"/><path d="m16 9 4 3-4 3"/><path d="M13 5l-2 14"/></svg></div>
-        <div><h3>HTTP + WebSocket proxying</h3><p>Full reverse proxying under the wildcard subdomain: methods, bodies, headers and <code>101 Switching Protocols</code> upgrades are forwarded to your target with <code>X-Forwarded-*</code> context.</p></div>
-      </div>
-      <div class="feature">
-        <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 17l6-6-6-6"/><path d="M12 19h8"/></svg></div>
-        <div><h3>One clean endpoint</h3><p><code>POST /api/temp-preview</code> in, <code>preview_url</code> out. Plus <code>GET</code> / <code>DELETE /api/temp-preview/{id}</code> and <code>GET /health</code> for lifecycle and monitoring. That is the whole surface.</p></div>
+      <div class="response" id="responseBox">
+        <div class="resp-head">
+          <span class="lbl">Response</span>
+          <span class="status-badge" id="statusBadge">—</span>
+          <span class="countdown" id="countdown"></span>
+          <button class="copy-btn" id="copyRespBtn" type="button">Copy JSON</button>
+        </div>
+        <div class="preview-link" id="previewLinkRow" style="display:none">
+          <a id="previewLink" href="#" target="_blank" rel="noopener"></a>
+          <button class="copy-btn" id="copyLinkBtn" type="button">Copy link</button>
+        </div>
+        <div class="bridge-row" id="bridgeRow" style="display:none">
+          <code id="bridgeCommandText"></code>
+          <button class="copy-btn" id="copyBridgeBtn" type="button">Copy bridge command</button>
+        </div>
+        <pre class="code" id="responseBlock"></pre>
       </div>
     </div>
-   </div>
   </section>
-  <section class="block" id="security">
+
+  <section class="block" id="how" aria-labelledby="how-title">
+    <p class="eyebrow">How It Works</p>
+    <h2 class="title" id="how-title">One request. Five stages.</h2>
+    <p class="lead">The service creates a route, proxies traffic to your target, and removes the route when its lifetime ends.</p>
+    <div class="flow">
+      <div class="flow-node"><span class="flow-num">01</span><h3>API Request</h3><p><code>POST /api/temp-preview</code> with a target URL or local port.</p></div>
+      <div class="flow-node"><span class="flow-num">02</span><h3>Auth &amp; Validation</h3><p>API key checked; target resolved and screened for private addresses.</p></div>
+      <div class="flow-node"><span class="flow-num">03</span><h3>Temporary Proxy</h3><p>A wildcard subdomain is allocated and mapped to the target.</p></div>
+      <div class="flow-node"><span class="flow-num">04</span><h3>Preview URL</h3><p>Shareable link with <code>expires_at</code> and the effective TTL.</p></div>
+      <div class="flow-node"><span class="flow-num">05</span><h3>Automatic Expiration</h3><p>Route removed at expiry; the URL returns <code>410 Gone</code>.</p></div>
+    </div>
+  </section>
+
+  <section class="block" id="features" aria-labelledby="features-title">
+    <p class="eyebrow">Capabilities</p>
+    <h2 class="title" id="features-title">Built for short-lived work.</h2>
+    <p class="lead">A small, focused surface: create a preview, share it, let it disappear.</p>
+    <div class="feature-grid">
+      <div class="feature"><div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/></svg></div><h3>No CLI for public URLs</h3><p>One HTTPS request creates a preview. Nothing to install on any machine.</p></div>
+      <div class="feature"><div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="m9 15 2 2 4-4"/></svg></div><h3>Localhost bridge</h3><p>Expose a local dev port through an outbound bridge client — Node.js or Python, standard library only.</p></div>
+      <div class="feature"><div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg></div><h3>Configurable TTL</h3><p>Set default, minimum and maximum lifetime in <code>.env</code>. Out-of-range requests are rejected.</p></div>
+      <div class="feature"><div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 9l-4 3 4 3"/><path d="m16 9 4 3-4 3"/><path d="M13 5l-2 14"/></svg></div><h3>HTTP + WebSocket</h3><p>Methods, bodies and <code>101</code> upgrades are forwarded with <code>X-Forwarded-*</code> context.</p></div>
+      <div class="feature"><div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg></div><h3>SSRF protection</h3><p>Private, loopback and metadata targets are blocked at creation and re-checked per request.</p></div>
+      <div class="feature"><div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></div><h3>API-key authentication</h3><p>Local key store or remote validation endpoint. Keys are hashed before use as internal identifiers.</p></div>
+      <div class="feature"><div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v18"/><path d="M5 8l7-5 7 5"/><path d="M5 16l7 5 7-5"/></svg></div><h3>Rate limits</h3><p>Per-key creation window, concurrent preview cap and a global cap protect the service.</p></div>
+      <div class="feature"><div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div><h3>Automatic expiration</h3><p>Expiry is tracked to the second. The subdomain is released and traffic stops with <code>410</code>.</p></div>
+    </div>
+  </section>
+
+  <section class="block" id="security" aria-labelledby="security-title">
     <p class="eyebrow">Security</p>
-    <h2 class="title">Open by API key.<br>Closed to abuse.</h2>
-    <p class="lead">Anyone with a valid Meldrix API key can create a preview from anywhere. Guardrails make sure that freedom cannot be turned into SSRF or resource exhaustion.</p>
+    <h2 class="title" id="security-title">Open by API key. Closed to abuse.</h2>
+    <p class="lead">Guardrails are applied at creation and again before each proxied request.</p>
     <div class="sec-grid">
-      <div class="card">
-        <h3>SSRF targets that are blocked</h3>
-        <ul>
-          <li><b>Loopback &amp; localhost</b> — <code>127.0.0.0/8</code>, <code>::1</code>, <code>localhost</code> and <code>*.localhost</code></li>
-          <li><b>Private ranges</b> — <code>10/8</code>, <code>172.16/12</code>, <code>192.168/16</code>, IPv6 unique-local <code>fc00::/7</code></li>
-          <li><b>Cloud metadata</b> — <code>169.254.169.254</code>, link-local <code>169.254/16</code>, <code>metadata.google.internal</code></li>
-          <li><b>Internal suffixes</b> — <code>.local</code>, <code>.internal</code>, <code>.intranet</code>, <code>.home</code>, <code>.corp</code></li>
-          <li><b>Non-HTTP schemes</b> — only <code>http</code> and <code>https</code> targets, no embedded credentials</li>
-          <li>Hostnames are <b>DNS-resolved and checked</b> at creation, then re-checked before every proxied request</li>
+      <div class="sec-col">
+        <h3>Target validation</h3>
+        <ul class="sec-list">
+          <li><b>Private IP blocking</b> — loopback, RFC1918, link-local, CGNAT and IPv6 unique-local ranges.</li>
+          <li><b>Blocked names</b> — <code>localhost</code>, <code>*.local</code>, <code>*.internal</code>, cloud metadata hosts.</li>
+          <li><b>DNS validation</b> — hostnames resolved at creation and re-checked before each request and upgrade.</li>
+          <li><b>Scheme rules</b> — only <code>http</code>/<code>https</code>, no embedded credentials, never the preview domain.</li>
         </ul>
       </div>
-      <div class="card">
-        <h3>Rate limits &amp; caps (defaults)</h3>
-        <table class="mini">
-          <tr><th>Limit</th><th>Default</th><th>On breach</th></tr>
-          <tr><td>RATE_LIMIT_PER_MINUTE</td><td>30 / key / min</td><td>429 + Retry-After</td></tr>
-          <tr><td>MAX_CONCURRENT_PER_KEY</td><td>5 active</td><td>429</td></tr>
-          <tr><td>MAX_TOTAL_PREVIEWS</td><td>1000 global</td><td>429</td></tr>
-          <tr><td>DEFAULT_TTL_SECONDS</td><td>300</td><td>used when omitted</td></tr>
-          <tr><td>MIN_TTL_SECONDS</td><td>5</td><td>400 if below</td></tr>
-          <tr><td>MAX_TTL_SECONDS</td><td>3600</td><td>400 if exceeded</td></tr>
-          <tr><td>Invalid API key</td><td>—</td><td>401</td></tr>
-          <tr><td>Expired preview</td><td>—</td><td>410 Gone</td></tr>
-        </table>
-        <p style="margin-top:14px">API keys are hashed before use as internal identifiers. Raw keys are never stored on preview records.</p>
+      <div class="sec-col">
+        <h3>Access &amp; abuse controls</h3>
+        <ul class="sec-list">
+          <li><b>API-key authentication</b> — <code>Bearer</code>, <code>X-API-Key</code> or <code>X-Meldrix-API-Key</code>.</li>
+          <li><b>Per-key rate limits</b> — sliding 60-second creation window with <code>429</code> and <code>Retry-After</code>.</li>
+          <li><b>Concurrent preview limits</b> — per key and global caps; slots free on delete or expiry.</li>
+          <li><b>Automatic expiry</b> — previews stop routing at <code>expires_at</code> and are swept from memory.</li>
+        </ul>
+        <p class="sec-note">DNS is checked at creation and again per request, but a hostile hostname can still rebind between check and connect. If you need stronger guarantees, resolve once and pin the validated address.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="block" id="open-source" aria-labelledby="oss-title">
+    <p class="eyebrow">Open Source</p>
+    <h2 class="title" id="oss-title">Self-host it. Keep control.</h2>
+    <p class="lead">Meldrix Temp Preview is an MIT-licensed, standalone service. Run it on your own infrastructure with your own keys and domain.</p>
+    <div class="oss">
+      <div>
+        <h3>Your deployment, your rules.</h3>
+        <p>No mandatory Meldrix account, dashboard or subscription for self-hosted deployments. You provide the API keys, choose the domain, and set the resource limits.</p>
+        <ul class="oss-points">
+          <li>Deploy with Docker or plain Node.js</li>
+          <li>Configurable base domain and TTL</li>
+          <li>Bring your own API key</li>
+          <li>No client download for public mode</li>
+        </ul>
+      </div>
+      <div class="oss-side">
+        <a class="oss-repo" href="https://github.com/fahadmia02317/mmtunel" target="_blank" rel="noopener">github.com/fahadmia02317/mmtunel &rarr;</a>
+        <div class="oss-badges"><span class="oss-badge">MIT License</span><span class="oss-badge">Node.js 18+</span><span class="oss-badge">Zero dependencies</span></div>
+        <a class="btn btn-ghost" href="https://github.com/fahadmia02317/mmtunel" target="_blank" rel="noopener">View Repository <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg></a>
       </div>
     </div>
   </section>
 
   <div class="cta-band">
-    <h2>Your next preview is one request away</h2>
-    <p>No signup flow to finish, no binary to download, no project to create. Send your API key and a target URL — share the link for its configured lifetime.</p>
-    <div class="hero-cta" style="margin-top:0">
-      <a class="btn btn-primary btn-lg" href="/docs">Explore Docs <span aria-hidden="true">&rarr;</span></a>
-      <a class="btn btn-ghost btn-lg" href="#tester">Try Live Request</a>
-    </div>
+    <div><h2>Your next preview is one request away.</h2><p>No signup, no binary, no project. Send a key and a target — share the link for its configured lifetime.</p></div>
+    <div class="hero-cta"><a class="btn btn-primary btn-lg" href="/docs">Explore Documentation <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg></a><a class="btn btn-ghost btn-lg" href="#tester">Open Playground</a></div>
   </div>
 </main>
 
 <footer>
-  <div class="wrap foot-in">
-    <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.p.meldrixai.xyz</code> &middot; configurable TTL</span>
-    <nav>
-      <a href="/docs">Docs</a><a href="/status">Status</a><a href="#how">How It Works</a><a href="#security">Security</a><a href="/health">Health</a><a href="https://meldrix.com">meldrix.com</a>
-    </nav>
+  <div class="wrap">
+    <div class="foot-grid">
+      <div class="foot-brand">
+        <a class="brand" href="/"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18V6l7 8 7-8v12"/></svg></span><span><span class="bname">Meldrix</span><small>Temp Preview</small></span></a>
+        <p>Temporary preview infrastructure for developers. Self-hostable, MIT licensed, and API-driven.</p>
+      </div>
+      <div class="foot-col"><h4>Product</h4><a href="#tester">API Playground</a><a href="#how">How It Works</a><a href="#features">Capabilities</a><a href="#security">Security</a></div>
+      <div class="foot-col"><h4>Resources</h4><a href="/docs">Documentation</a><a href="/status">Status Dashboard</a><a href="/health">Health Endpoint</a><a href="/bridge.js">Bridge Client</a></div>
+      <div class="foot-col"><h4>Project</h4><a href="https://github.com/fahadmia02317/mmtunel" target="_blank" rel="noopener">GitHub Repository</a><a href="https://github.com/fahadmia02317/mmtunel/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a><a href="https://meldrix.com" target="_blank" rel="noopener">Meldrix</a></div>
+    </div>
+    <div class="foot-bottom"><span>Meldrix Temp Preview</span><span>&middot;</span><code id="footDomain">*.p.meldrixai.xyz</code><span>&middot;</span><span>Configurable TTL</span></div>
   </div>
 </footer>
 <script>
 (function(){
-  var state = { lang: 'curl', mode: 'public', lastResponse: null, expiresAtMs: null, timer: null };
-  var apiKeyInput = document.getElementById('apiKeyInput');
-  var targetInput = document.getElementById('targetInput');
-  var localPortInput = document.getElementById('localPortInput');
-  var targetField = document.getElementById('targetField');
-  var localPortField = document.getElementById('localPortField');
-  var bridgeRow = document.getElementById('bridgeRow');
-  var bridgeCommandText = document.getElementById('bridgeCommandText');
-  var codeBlock = document.getElementById('codeBlock');
-  var responseBox = document.getElementById('responseBox');
-  var responseBlock = document.getElementById('responseBlock');
-  var statusBadge = document.getElementById('statusBadge');
-  var countdownEl = document.getElementById('countdown');
-  var previewLinkRow = document.getElementById('previewLinkRow');
-  var previewLink = document.getElementById('previewLink');
-  var sendBtn = document.getElementById('sendBtn');
-  var testerHint = document.getElementById('testerHint');
+  'use strict';
+  var cfg = window.MP_CONFIG || {};
+  var baseDomain = cfg.base_domain || 'p.meldrixai.xyz';
+  var apiUrl = 'https://' + baseDomain + '/api/temp-preview';
+  var servedByApi = cfg.served_by_api === true;
+  var defaultTtl = Number(cfg.default_ttl_seconds) || 300;
 
-  function esc(s){
-    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-  }
+  var state = { lang:'curl', mode:'public', lastResponse:null, expiresAtMs:null, timer:null, inFlight:false };
+
+  var el = {
+    apiKeyInput: document.getElementById('apiKeyInput'),
+    targetInput: document.getElementById('targetInput'),
+    localPortInput: document.getElementById('localPortInput'),
+    targetField: document.getElementById('targetField'),
+    localPortField: document.getElementById('localPortField'),
+    codeBlock: document.getElementById('codeBlock'),
+    codeLangLabel: document.getElementById('codeLangLabel'),
+    responseBox: document.getElementById('responseBox'),
+    responseEmpty: document.getElementById('responseEmpty'),
+    responseBlock: document.getElementById('responseBlock'),
+    statusBadge: document.getElementById('statusBadge'),
+    countdown: document.getElementById('countdown'),
+    previewLinkRow: document.getElementById('previewLinkRow'),
+    previewLink: document.getElementById('previewLink'),
+    bridgeRow: document.getElementById('bridgeRow'),
+    bridgeCommandText: document.getElementById('bridgeCommandText'),
+    sendBtn: document.getElementById('sendBtn'),
+    sendLabel: document.getElementById('sendLabel'),
+    testerHint: document.getElementById('testerHint'),
+    pgEndpoint: document.getElementById('pgEndpoint'),
+    pgMode: document.getElementById('pgMode'),
+    hvDomain: document.getElementById('hvDomain'),
+    hvPreviewUrl: document.getElementById('hvPreviewUrl'),
+    hvTtl: document.getElementById('hvTtl'),
+    footDomain: document.getElementById('footDomain'),
+    heroStatus: document.getElementById('heroStatus'),
+    heroStatusText: document.getElementById('heroStatusText')
+  };
+
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
   function highlight(plain){
     var h = esc(plain);
     h = h.replace(/("(?:[^"\\]|\\.)*")/g, '<span class="s">$1</span>');
@@ -390,22 +529,39 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
     h = h.replace(/(\b\d{3}\b)/g, '<span class="n">$1</span>');
     return h;
   }
+  function fmtDuration(seconds){
+    var s = Math.max(0, Math.floor(Number(seconds) || 0));
+    var m = Math.floor(s / 60);
+    return String(m).padStart(2,'0') + ':' + String(s % 60).padStart(2,'0');
+  }
+  function applyConfig(){
+    el.hvDomain.textContent = baseDomain;
+    el.hvPreviewUrl.textContent = 'https://pv-7k2m9q4x.' + baseDomain;
+    el.hvTtl.textContent = 'expires in ' + fmtDuration(defaultTtl);
+    el.pgEndpoint.textContent = apiUrl;
+    el.footDomain.textContent = '*.' + baseDomain;
+    el.pgMode.textContent = servedByApi ? 'LIVE' : 'STATIC DEMO';
+    el.pgMode.className = 'pg-mode ' + (servedByApi ? 'live' : 'demo');
+    el.testerHint.textContent = servedByApi
+      ? 'Live mode: requests go to the API on this origin. Errors are shown as returned.'
+      : 'Static demo: no API on this origin. Responses below are generated locally and labelled demo.';
+  }
+
   function buildCode(lang){
-    var key = apiKeyInput.value.trim() || 'YOUR_MELDRIX_API_KEY';
-    var target = targetInput.value.trim() || 'https://example.com';
-    var localPort = parseInt(localPortInput.value, 10) || 3000;
-    var url = 'https://p.meldrixai.xyz/api/temp-preview';
+    var key = el.apiKeyInput.value.trim() || 'YOUR_MELDRIX_API_KEY';
+    var target = el.targetInput.value.trim() || 'https://example.com';
+    var localPort = parseInt(el.localPortInput.value, 10) || 3000;
     var isLocal = state.mode === 'localhost';
     var curlBody = isLocal ? '{"mode":"localhost","local_port":' + localPort + '}' : '{"target_url":"' + target + '"}';
     if (lang === 'powershell') {
-      return 'Invoke-RestMethod -Method Post -Uri "' + url + '" `\n' +
+      return 'Invoke-RestMethod -Method Post -Uri "' + apiUrl + '" `\n' +
         '  -Headers @{ Authorization = "Bearer ' + key + '" } `\n' +
         '  -ContentType "application/json" `\n' +
         '  -Body \'' + curlBody + '\'';
     }
     if (lang === 'javascript') {
       var jsBody = isLocal ? '{ mode: "localhost", local_port: ' + localPort + ' }' : '{ target_url: "' + target + '" }';
-      return 'const res = await fetch("' + url + '", {\n' +
+      return 'const res = await fetch("' + apiUrl + '", {\n' +
         '  method: "POST",\n' +
         '  headers: {\n' +
         '    "Authorization": "Bearer ' + key + '",\n' +
@@ -420,7 +576,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
       var pyBody = isLocal ? '{"mode": "localhost", "local_port": ' + localPort + '}' : '{"target_url": "' + target + '"}';
       return 'import requests\n\n' +
         'res = requests.post(\n' +
-        '    "' + url + '",\n' +
+        '    "' + apiUrl + '",\n' +
         '    headers={"Authorization": "Bearer ' + key + '"},\n' +
         '    json=' + pyBody + ',\n' +
         '    timeout=10,\n' +
@@ -428,25 +584,23 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
         'preview = res.json()\n' +
         '# preview["preview_url"] expires at preview["expires_at"] (server-configurable TTL)';
     }
-    return 'curl -X POST ' + url + ' \\\n' +
+    return 'curl -X POST ' + apiUrl + ' \\\n' +
       '  -H "Authorization: Bearer ' + key + '" \\\n' +
       '  -H "Content-Type: application/json" \\\n' +
       '  -d \'' + curlBody + '\'';
   }
   function renderCode(){
-    codeBlock.innerHTML = highlight(buildCode(state.lang));
+    el.codeBlock.innerHTML = highlight(buildCode(state.lang));
+    el.codeLangLabel.textContent = ({curl:'cURL',powershell:'PowerShell',javascript:'Node.js',python:'Python'})[state.lang] || state.lang;
   }
-  function copyText(text, btn, doneLabel){
+  function copyText(text, btn){
     function done(){
       if (!btn) return;
       var old = btn.textContent;
-      btn.textContent = doneLabel || 'Copied';
+      btn.textContent = 'Copied';
       btn.classList.add('ok');
       setTimeout(function(){ btn.textContent = old; btn.classList.remove('ok'); }, 1600);
     }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done).catch(function(){ fallback(); });
-    } else { fallback(); }
     function fallback(){
       var ta = document.createElement('textarea');
       ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
@@ -454,26 +608,45 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
       try { document.execCommand('copy'); } catch(e) {}
       document.body.removeChild(ta); done();
     }
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, fallback);
+    else fallback();
   }
-  var tabs = document.querySelectorAll('.tab');
-  tabs.forEach(function(tab){
+
+  document.querySelectorAll('.tab').forEach(function(tab){
     tab.addEventListener('click', function(){
-      tabs.forEach(function(t){ t.classList.remove('active'); });
+      document.querySelectorAll('.tab').forEach(function(t){ t.classList.remove('active'); });
       tab.classList.add('active');
       state.lang = tab.getAttribute('data-lang');
       renderCode();
     });
   });
-  apiKeyInput.addEventListener('input', renderCode);
-  targetInput.addEventListener('input', renderCode);
-  document.getElementById('copyCodeBtn').addEventListener('click', function(){
-    copyText(buildCode(state.lang), this);
-  });
+  document.getElementById('copyCodeBtn').addEventListener('click', function(){ copyText(buildCode(state.lang), this); });
   document.getElementById('copyRespBtn').addEventListener('click', function(){
     if (state.lastResponse) copyText(JSON.stringify(state.lastResponse, null, 2), this);
   });
   document.getElementById('copyLinkBtn').addEventListener('click', function(){
     if (state.lastResponse && state.lastResponse.preview_url) copyText(state.lastResponse.preview_url, this);
+  });
+  document.getElementById('copyBridgeBtn').addEventListener('click', function(){
+    if (state.lastResponse && state.lastResponse.bridge_command) copyText(state.lastResponse.bridge_command, this);
+  });
+  el.apiKeyInput.addEventListener('input', renderCode);
+  el.targetInput.addEventListener('input', renderCode);
+  el.localPortInput.addEventListener('input', renderCode);
+
+  document.querySelectorAll('.mode-btn').forEach(function(btn){
+    btn.addEventListener('click', function(){
+      document.querySelectorAll('.mode-btn').forEach(function(b){ b.classList.remove('active'); });
+      btn.classList.add('active');
+      state.mode = btn.getAttribute('data-mode');
+      var isLocal = state.mode === 'localhost';
+      el.targetField.style.display = isLocal ? 'none' : '';
+      el.localPortField.style.display = isLocal ? '' : 'none';
+      el.testerHint.textContent = isLocal
+        ? 'Localhost mode: run the bridge command from the response on your machine, then open the preview URL.'
+        : (servedByApi ? 'Live mode: requests go to the API on this origin.' : 'Static demo: responses are generated locally and labelled demo.');
+      renderCode();
+    });
   });
 
   function randomSubdomain(){
@@ -483,42 +656,52 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
     return out;
   }
   function demoResponse(){
-    // Static-hosting demo only. Live responses use the server's configured TTL.
     var sub = randomSubdomain();
     var now = Date.now();
     if (state.mode === 'localhost') {
-      var port = parseInt(localPortInput.value, 10) || 3000;
+      var port = parseInt(el.localPortInput.value, 10) || 3000;
       var token = 'demo' + Math.floor(Math.random() * 1000000000);
       return {
-        preview_url: 'https://' + sub + '.p.meldrixai.xyz',
+        preview_url: 'https://' + sub + '.' + baseDomain,
         subdomain: sub,
         target_url: 'http://127.0.0.1:' + port,
         mode: 'localhost',
         local_port: port,
-        expires_at: new Date(now + 300000).toISOString(),
-        ttl_seconds: 300,
+        expires_at: new Date(now + defaultTtl * 1000).toISOString(),
+        ttl_seconds: defaultTtl,
         created_at: new Date(now).toISOString(),
         bridge_token: token,
-        bridge_command: 'curl -fsSL https://p.meldrixai.xyz/bridge.js -o bridge.js && node bridge.js --server https://p.meldrixai.xyz --id ' + sub + ' --token ' + token + ' --port ' + port
+        bridge_command: 'curl -fsSL https://' + baseDomain + '/bridge.js -o bridge.js && node bridge.js --server https://' + baseDomain + ' --id ' + sub + ' --token ' + token + ' --port ' + port
       };
     }
     return {
-      preview_url: 'https://' + sub + '.p.meldrixai.xyz',
+      preview_url: 'https://' + sub + '.' + baseDomain,
       subdomain: sub,
-      target_url: targetInput.value.trim() || 'https://example.com',
-      expires_at: new Date(now + 300000).toISOString(),
-      ttl_seconds: 300,
+      target_url: el.targetInput.value.trim() || 'https://example.com',
+      expires_at: new Date(now + defaultTtl * 1000).toISOString(),
+      ttl_seconds: defaultTtl,
       created_at: new Date(now).toISOString()
     };
+  }
+  function clearResponse(){
+    if (state.timer) { clearInterval(state.timer); state.timer = null; }
+    state.lastResponse = null;
+    state.expiresAtMs = null;
+    el.responseBox.classList.remove('show');
+    el.responseEmpty.style.display = '';
+    el.statusBadge.textContent = '—';
+    el.statusBadge.className = 'status-badge';
+    el.countdown.textContent = '';
+    el.previewLinkRow.style.display = 'none';
+    el.bridgeRow.style.display = 'none';
+    el.responseBlock.innerHTML = '';
   }
   function startCountdown(){
     if (state.timer) clearInterval(state.timer);
     function tick(){
       if (!state.expiresAtMs) return;
       var left = Math.max(0, Math.round((state.expiresAtMs - Date.now()) / 1000));
-      var mm = String(Math.floor(left / 60)).padStart(2, '0');
-      var ss = String(left % 60).padStart(2, '0');
-      countdownEl.textContent = left > 0 ? ('expires in ' + mm + ':' + ss) : 'expired';
+      el.countdown.textContent = left > 0 ? ('expires in ' + fmtDuration(left)) : 'expired';
       if (left <= 0 && state.timer) { clearInterval(state.timer); state.timer = null; }
     }
     tick();
@@ -527,77 +710,105 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
   function showResponse(data, status, isDemo){
     state.lastResponse = data;
     state.expiresAtMs = data && data.expires_at ? Date.parse(data.expires_at) : null;
-    responseBox.classList.add('show');
-    statusBadge.textContent = status + (isDemo ? ' (demo)' : '');
-    statusBadge.classList.toggle('err', status >= 400);
-    responseBlock.innerHTML = highlight(JSON.stringify(data, null, 2));
+    el.responseEmpty.style.display = 'none';
+    el.responseBox.classList.add('show');
+    el.statusBadge.textContent = status + (isDemo ? ' · demo' : '');
+    el.statusBadge.className = 'status-badge ' + (status >= 400 ? 'err' : (status >= 200 && status < 300 ? 'ok' : ''));
+    el.responseBlock.innerHTML = highlight(JSON.stringify(data, null, 2));
     if (data && data.preview_url) {
-      previewLinkRow.style.display = 'flex';
-      previewLink.href = data.preview_url;
-      previewLink.textContent = data.preview_url;
-    } else {
-      previewLinkRow.style.display = 'none';
-    }
+      el.previewLinkRow.style.display = 'flex';
+      el.previewLink.href = data.preview_url;
+      el.previewLink.textContent = data.preview_url;
+    } else { el.previewLinkRow.style.display = 'none'; }
     if (data && data.bridge_command) {
-      bridgeRow.style.display = 'flex';
-      bridgeCommandText.textContent = data.bridge_command;
-    } else {
-      bridgeRow.style.display = 'none';
-    }
+      el.bridgeRow.style.display = 'flex';
+      el.bridgeCommandText.textContent = data.bridge_command;
+    } else { el.bridgeRow.style.display = 'none'; }
     startCountdown();
-    responseBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    el.responseBox.scrollIntoView({ behavior:'smooth', block:'nearest' });
   }
-  sendBtn.addEventListener('click', async function(){
-    var key = apiKeyInput.value.trim();
-    if (!key) { testerHint.textContent = 'Enter an API key first.'; apiKeyInput.focus(); return; }
+  function showNetworkError(message){
+    var payload = { error:'request_failed', message: message || 'The API could not be reached.' };
+    state.lastResponse = payload;
+    state.expiresAtMs = null;
+    el.responseEmpty.style.display = 'none';
+    el.responseBox.classList.add('show');
+    el.statusBadge.textContent = 'Network error';
+    el.statusBadge.className = 'status-badge err';
+    el.responseBlock.innerHTML = highlight(JSON.stringify(payload, null, 2));
+    el.previewLinkRow.style.display = 'none';
+    el.bridgeRow.style.display = 'none';
+    el.countdown.textContent = '';
+    el.testerHint.textContent = 'The request failed. No demo response was generated.';
+    el.testerHint.className = 'tester-hint error';
+  }
+
+  el.sendBtn.addEventListener('click', async function(){
+    if (state.inFlight) return;
+    var key = el.apiKeyInput.value.trim();
+    if (!key) { el.testerHint.textContent = 'Enter an API key first.'; el.testerHint.className = 'tester-hint error'; el.apiKeyInput.focus(); return; }
     var payload;
     if (state.mode === 'localhost') {
-      var port = parseInt(localPortInput.value, 10);
-      if (!Number.isFinite(port) || port < 1 || port > 65535) { testerHint.textContent = 'Enter a valid local port (1-65535).'; localPortInput.focus(); return; }
-      payload = { mode: 'localhost', local_port: port };
+      var port = parseInt(el.localPortInput.value, 10);
+      if (!Number.isFinite(port) || port < 1 || port > 65535) { el.testerHint.textContent = 'Enter a valid local port (1-65535).'; el.testerHint.className = 'tester-hint error'; el.localPortInput.focus(); return; }
+      payload = { mode:'localhost', local_port: port };
     } else {
-      var target = targetInput.value.trim();
-      if (!target) { testerHint.textContent = 'Enter a target URL first.'; targetInput.focus(); return; }
+      var target = el.targetInput.value.trim();
+      if (!target) { el.testerHint.textContent = 'Enter a target URL first.'; el.testerHint.className = 'tester-hint error'; el.targetInput.focus(); return; }
       payload = { target_url: target };
     }
-    sendBtn.disabled = true;
-    sendBtn.textContent = 'Sending...';
+    state.inFlight = true;
+    clearResponse();
+    el.sendBtn.disabled = true;
+    el.sendBtn.classList.add('loading');
+    el.sendLabel.textContent = 'Sending…';
+    el.testerHint.className = 'tester-hint';
+    el.testerHint.textContent = 'Waiting for /api/temp-preview…';
     try {
       var res = await fetch('/api/temp-preview', {
-        method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+        method:'POST',
+        headers:{ 'Authorization':'Bearer ' + key, 'Content-Type':'application/json' },
         body: JSON.stringify(payload)
       });
-      var data = await res.json().catch(function(){ return { error: 'non-JSON response' }; });
-      if (res.status === 404 && data && data.error === 'not found') throw new Error('api-not-here');
+      var data = await res.json().catch(function(){ return { error:'non-JSON response', status: res.status }; });
       showResponse(data, res.status, false);
-      testerHint.textContent = res.ok ? 'Live response from the preview API on this origin.' : 'The API returned an error. Check the key and target.';
+      el.testerHint.className = 'tester-hint ' + (res.ok ? 'ok' : 'error');
+      el.testerHint.textContent = res.ok
+        ? 'Live response from the preview API on this origin.'
+        : 'The API returned an error. Check the key, target and TTL limits.';
     } catch (err) {
-      var demo = demoResponse();
-      showResponse(demo, 201, true);
-      testerHint.textContent = 'Demo mode: this static page is not served by the API, so a sample 201 response was generated locally.';
+      if (servedByApi) {
+        showNetworkError(err && err.message ? err.message : 'Network request failed.');
+      } else {
+        showResponse(demoResponse(), 201, true);
+        el.testerHint.className = 'tester-hint';
+        el.testerHint.textContent = 'Static demo: this origin has no API. The response above was generated locally and is labelled demo.';
+      }
     } finally {
-      sendBtn.disabled = false;
-      sendBtn.innerHTML = 'Send Request <span aria-hidden="true">&rarr;</span>';
+      state.inFlight = false;
+      el.sendBtn.disabled = false;
+      el.sendBtn.classList.remove('loading');
+      el.sendLabel.textContent = 'Send Request';
     }
   });
-  document.querySelectorAll('.mode-btn').forEach(function(btn){
-    btn.addEventListener('click', function(){
-      document.querySelectorAll('.mode-btn').forEach(function(b){ b.classList.remove('active'); });
-      btn.classList.add('active');
-      state.mode = btn.getAttribute('data-mode');
-      var isLocal = state.mode === 'localhost';
-      targetField.style.display = isLocal ? 'none' : '';
-      localPortField.style.display = isLocal ? '' : 'none';
-      testerHint.textContent = isLocal ? 'Localhost mode: run the bridge command from the response on your machine, then open the preview URL.' : 'Live mode when served by the preview API. On static hosting, a demo response is generated locally.';
-      renderCode();
-    });
-  });
-  localPortInput.addEventListener('input', renderCode);
-  document.getElementById('copyBridgeBtn').addEventListener('click', function(){
-    if (state.lastResponse && state.lastResponse.bridge_command) copyText(state.lastResponse.bridge_command, this);
-  });
+
+  async function checkHeroStatus(){
+    try {
+      var res = await fetch('/health', { cache:'no-store' });
+      if (!res.ok) throw new Error('health status ' + res.status);
+      var data = await res.json();
+      var ok = data && data.status === 'ok';
+      el.heroStatus.className = 'status-chip ' + (ok ? 'ok' : 'warn');
+      el.heroStatusText.textContent = ok ? 'Service operational' : 'Service degraded';
+    } catch (e) {
+      el.heroStatus.className = 'status-chip bad';
+      el.heroStatusText.textContent = 'Service unavailable';
+    }
+  }
+
+  applyConfig();
   renderCode();
+  checkHeroStatus();
 })();
 </script>
 </body>

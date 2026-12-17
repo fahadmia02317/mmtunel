@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>window.MP_CONFIG = {"base_domain":"p.meldrixai.xyz","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};</script>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <title>Docs — Meldrix Temp Preview API</title>
 <meta name="description" content="API reference for Meldrix temporary previews with configurable lifetime. Zero download, zero login flow, one API key and a target URL.">
@@ -445,7 +446,7 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
 </footer>
 <script>
 (function(){
-  var BASE = 'https://p.meldrixai.xyz';
+  var BASE = 'https://' + ((window.MP_CONFIG || {}).base_domain || 'p.meldrixai.xyz');
   var KEY = 'YOUR_MELDRIX_API_KEY';
   var ID = 'pv-65gz4d93';
   var state = { lang: 'curl', endpoint: 'create' };
@@ -598,6 +599,15 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     });
   }
   render();
+})();
+</script>
+<script>
+(function(){
+  var c = window.MP_CONFIG || {};
+  var d = c.base_domain || 'p.meldrixai.xyz';
+  var b = document.querySelector('.base-url code'); if (b) b.textContent = 'https://' + d;
+  var cp = document.querySelector('.base-url [data-copy]'); if (cp) cp.setAttribute('data-copy', 'https://' + d);
+  var f = document.querySelector('footer code'); if (f) f.textContent = '*.' + d;
 })();
 </script>
 </body>

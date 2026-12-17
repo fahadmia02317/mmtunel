@@ -74,8 +74,18 @@ function lookupPreview(subdomain) {
 function escHtml(value) {
   return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+function injectConfig(html) {
+  const cfg = {
+    base_domain: config.baseDomain,
+    default_ttl_seconds: config.defaultTtlSeconds,
+    min_ttl_seconds: config.minTtlSeconds,
+    max_ttl_seconds: config.maxTtlSeconds,
+    served_by_api: true
+  };
+  return String(html).replace(/window\.MP_CONFIG = \{[^}]*\};/, 'window.MP_CONFIG = ' + JSON.stringify(cfg) + ';');
+}
 function landingHtml() {
-  try { return fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8'); } catch (e) {}
+  try { return injectConfig(fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8')); } catch (e) {}
   return '<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="/logo.svg" type="image/svg+xml"><title>Meldrix Temp Preview</title></head>' +
     '<body style="font-family:system-ui,sans-serif;max-width:720px;margin:48px auto;padding:0 20px;line-height:1.6">' +
     '<h1>Meldrix Temporary Preview</h1>' +
@@ -92,8 +102,11 @@ function serveStaticPage(res, fileName) {
   const filePath = path.join(process.cwd(), 'public', fileName);
   fs.readFile(filePath, function(err, data) {
     if (err) { sendJson(res, 404, { error: 'page not found' }); return; }
-    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'public, max-age=300' });
-    res.end(data);
+    const injectable = fileName === 'index.html' || fileName === 'docs.html' || fileName === 'status.html';
+    const body = injectable ? Buffer.from(injectConfig(String(data))) : data;
+    const cacheControl = fileName === 'index.html' ? 'no-cache' : 'public, max-age=300';
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': cacheControl });
+    res.end(body);
   });
 }
 

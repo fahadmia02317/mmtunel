@@ -135,6 +135,29 @@ async function main() {
     assert((logo.headers['content-type'] || '').indexOf('image/svg+xml') !== -1, '/logo.svg Content-Type is image/svg+xml');
     assert(logo.body.indexOf('M5 18V6l7 8 7-8v12') !== -1, '/logo.svg contains the M monogram');
     assert(statusPage.body.indexOf('M5 18V6l7 8 7-8v12') !== -1, '/status uses the M monogram logo');
+    // Redesigned homepage: structure, preserved IDs, and honest error handling
+    const home = await request({ host: '127.0.0.1', port: 18080, path: '/', method: 'GET', headers: { accept: 'text/html' } });
+    assert(home.status === 200, 'GET / (HTML) 200, got ' + home.status);
+    assert(home.body.indexOf('Instant previews.') !== -1 && home.body.indexOf('Without the setup.') !== -1, 'homepage has the new hero headline');
+    for (const id of ['apiKeyInput','targetInput','localPortInput','targetField','localPortField','codeBlock','copyCodeBtn','responseBox','responseEmpty','responseBlock','statusBadge','countdown','previewLinkRow','previewLink','copyRespBtn','copyLinkBtn','bridgeRow','bridgeCommandText','copyBridgeBtn','sendBtn','testerHint','heroStatus']) {
+      assert(home.body.indexOf('id="' + id + '"') !== -1, 'homepage preserves #' + id);
+    }
+    assert(home.body.indexOf('data-lang="curl"') !== -1 && home.body.indexOf('data-lang="powershell"') !== -1 && home.body.indexOf('data-lang="javascript"') !== -1 && home.body.indexOf('data-lang="python"') !== -1, 'all four code tabs present');
+    assert(home.body.indexOf('data-mode="public"') !== -1 && home.body.indexOf('data-mode="localhost"') !== -1, 'both preview modes present');
+    assert(home.body.indexOf('showNetworkError') !== -1 && home.body.indexOf('api-not-here') === -1, 'live failures are real errors, never a silent demo fallback');
+    assert(home.body.indexOf('STATIC DEMO') !== -1, 'static demo mode is explicitly labelled');
+    assert(home.body.indexOf('github.com/fahadmia02317/mmtunel') !== -1 && home.body.indexOf('MIT License') !== -1, 'open-source section has repo and MIT license');
+    assert(home.body.indexOf('"served_by_api":true') !== -1, 'homepage receives live config injection');
+
+    // Config injection uses the configured BASE_DOMAIN, not a hardcoded one
+    const customSvc = spawnService(baseEnv({ PORT: '18087', BASE_DOMAIN: 'preview.example.com' }));
+    try {
+      await waitHealth(18087);
+      const customHome = await request({ host: '127.0.0.1', port: 18087, path: '/', method: 'GET', headers: { accept: 'text/html' } });
+      assert(customHome.body.indexOf('"base_domain":"preview.example.com"') !== -1, 'homepage uses configured BASE_DOMAIN');
+      assert(customHome.body.indexOf('"default_ttl_seconds":300') !== -1, 'homepage uses configured TTL');
+    } finally { customSvc.kill('SIGTERM'); }
+
     const healthAfterStatus = await request({ host: '127.0.0.1', port: 18080, path: '/health', method: 'GET' });
     assert((healthAfterStatus.headers['content-type'] || '').indexOf('application/json') !== -1,
       '/health still returns JSON after a /status request');

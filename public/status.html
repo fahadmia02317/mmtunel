@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<script>window.MP_CONFIG = {"base_domain":"p.meldrixai.xyz","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};</script>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <title>Status — Meldrix Temp Preview</title>
 <meta name="description" content="Live health status for this self-hosted Meldrix Temp Preview deployment.">
@@ -362,6 +363,13 @@ footer{border-top:1px solid var(--border);padding:22px 0 30px}
 
   refresh();
   setInterval(refresh, REFRESH_MS);
+})();
+</script>
+<script>
+(function(){
+  var c = window.MP_CONFIG || {};
+  var d = c.base_domain || 'p.meldrixai.xyz';
+  var f = document.querySelector('footer code'); if (f) f.textContent = '*.' + d;
 })();
 </script>
 </body>
