@@ -76,7 +76,7 @@ function escHtml(value) {
 }
 function landingHtml() {
   try { return fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8'); } catch (e) {}
-  return '<!doctype html><html><head><meta charset="utf-8"><title>Meldrix Temp Preview</title></head>' +
+  return '<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="/logo.svg" type="image/svg+xml"><title>Meldrix Temp Preview</title></head>' +
     '<body style="font-family:system-ui,sans-serif;max-width:720px;margin:48px auto;padding:0 20px;line-height:1.6">' +
     '<h1>Meldrix Temporary Preview</h1>' +
     '<p>Instant temporary previews at <code>*.' + escHtml(config.baseDomain) + '</code>. Default lifetime ' + config.defaultTtlSeconds + 's (configurable). No CLI, no login, no download.</p>' +
@@ -97,6 +97,14 @@ function serveStaticPage(res, fileName) {
   });
 }
 
+function serveStaticAsset(res, fileName, contentType) {
+  const filePath = path.join(process.cwd(), 'public', fileName);
+  fs.readFile(filePath, function(err, data) {
+    if (err) { sendJson(res, 404, { error: 'asset not found' }); return; }
+    res.writeHead(200, { 'content-type': contentType, 'cache-control': 'public, max-age=3600' });
+    res.end(data);
+  });
+}
 function serveBridgeFile(res, fileName, contentType) {
   const filePath = path.join(process.cwd(), 'bridge', fileName);
   fs.readFile(filePath, function(err, data) {
@@ -292,6 +300,7 @@ async function handleRequest(req, res) {
     }
     if (req.method === 'GET' && (pathname === '/docs' || pathname === '/docs.html')) { serveStaticPage(res, 'docs.html'); return; }
     if (req.method === 'GET' && pathname === '/status') { serveStaticPage(res, 'status.html'); return; }
+    if (req.method === 'GET' && pathname === '/logo.svg') { serveStaticAsset(res, 'logo.svg', 'image/svg+xml'); return; }
     if (req.method === 'GET' && pathname === '/index.html') { serveStaticPage(res, 'index.html'); return; }
     if (req.method === 'GET' && pathname === '/bridge.js') { serveBridgeFile(res, 'bridge.js', 'text/javascript; charset=utf-8'); return; }
     if (req.method === 'GET' && pathname === '/bridge.py') { serveBridgeFile(res, 'bridge.py', 'text/x-python; charset=utf-8'); return; }

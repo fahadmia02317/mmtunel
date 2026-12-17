@@ -130,6 +130,11 @@ async function main() {
       '/status has Refresh and Copy JSON controls');
     assert(statusPage.body.indexOf('Healthy') !== -1 && statusPage.body.indexOf('Degraded') !== -1 && statusPage.body.indexOf('Offline') !== -1,
       '/status documents Healthy / Degraded / Offline states');
+    const logo = await request({ host: '127.0.0.1', port: 18080, path: '/logo.svg', method: 'GET' });
+    assert(logo.status === 200, 'GET /logo.svg 200, got ' + logo.status);
+    assert((logo.headers['content-type'] || '').indexOf('image/svg+xml') !== -1, '/logo.svg Content-Type is image/svg+xml');
+    assert(logo.body.indexOf('M5 18V6l7 8 7-8v12') !== -1, '/logo.svg contains the M monogram');
+    assert(statusPage.body.indexOf('M5 18V6l7 8 7-8v12') !== -1, '/status uses the M monogram logo');
     const healthAfterStatus = await request({ host: '127.0.0.1', port: 18080, path: '/health', method: 'GET' });
     assert((healthAfterStatus.headers['content-type'] || '').indexOf('application/json') !== -1,
       '/health still returns JSON after a /status request');

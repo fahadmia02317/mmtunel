@@ -55,9 +55,9 @@ function sendPreviewError(req, res, status, title, message) {
       '.btn-ghost:hover{background:#161920}',
       '.foot{margin-top:26px;font-size:11.5px;color:#5c606a;font-family:"JetBrains Mono","Fira Code",ui-monospace,Menlo,Consolas,monospace}'
     ].join('');
-    const logo = '<div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg></div>';
+    const logo = '<div class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 18V6l7 8 7-8v12"/></svg></div>';
     const body = '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">' +
-      '<title>' + escHtml(title) + ' — Meldrix Temp Preview</title><style>' + css + '</style></head>' +
+      '<title>' + escHtml(title) + ' — Meldrix Temp Preview</title><link rel="icon" href="/logo.svg" type="image/svg+xml"><style>' + css + '</style></head>' +
       '<body><main class="card">' + logo +
       '<span class="' + badgeClass + '">' + status + ' &middot; ' + escHtml(title) + '</span>' +
       '<h1>' + escHtml(heading) + '</h1>' +
