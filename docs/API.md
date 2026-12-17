@@ -143,9 +143,9 @@ Success `201` adds bridge fields:
   "created_at": "2026-12-17T20:38:29.635Z",
   "local_port": 3000,
   "bridge_online": false,
-  "bridge_token": "d03e39feff0acaac0ec4310eec60c902a73168790e9a697b",
-  "bridge_command": "curl -fsSL https://p.example.com/bridge.js -o bridge.js && node bridge.js --server https://p.example.com --id pv-b3qmc659 --token d03e39feff0acaac0ec4310eec60c902a73168790e9a697b --port 3000",
-  "bridge_command_python": "curl -fsSL https://p.example.com/bridge.py -o bridge.py && python3 bridge.py --server https://p.example.com --id pv-b3qmc659 --token d03e39feff0acaac0ec4310eec60c902a73168790e9a697b --port 3000"
+  "bridge_token": "YOUR_BRIDGE_TOKEN",
+  "bridge_command": "curl -fsSL https://p.example.com/bridge.js -o bridge.js && node bridge.js --server https://p.example.com --id pv-b3qmc659 --token YOUR_BRIDGE_TOKEN --port 3000",
+  "bridge_command_python": "curl -fsSL https://p.example.com/bridge.py -o bridge.py && python3 bridge.py --server https://p.example.com --id pv-b3qmc659 --token YOUR_BRIDGE_TOKEN --port 3000"
 }
 ```
 
