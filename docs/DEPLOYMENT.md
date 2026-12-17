@@ -41,6 +41,7 @@ Verify:
 
 ```bash
 curl http://127.0.0.1:8080/health
+curl -I http://127.0.0.1:8080/status   # HTML dashboard
 ```
 
 `.dockerignore` excludes `.env`, `.git`, CI files, logs, docs, demos, and downloaded bridge clients from the build context. Secrets are injected at runtime, never baked into the image.

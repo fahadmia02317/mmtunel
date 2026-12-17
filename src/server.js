@@ -291,6 +291,7 @@ async function handleRequest(req, res) {
       return;
     }
     if (req.method === 'GET' && (pathname === '/docs' || pathname === '/docs.html')) { serveStaticPage(res, 'docs.html'); return; }
+    if (req.method === 'GET' && pathname === '/status') { serveStaticPage(res, 'status.html'); return; }
     if (req.method === 'GET' && pathname === '/index.html') { serveStaticPage(res, 'index.html'); return; }
     if (req.method === 'GET' && pathname === '/bridge.js') { serveBridgeFile(res, 'bridge.js', 'text/javascript; charset=utf-8'); return; }
     if (req.method === 'GET' && pathname === '/bridge.py') { serveBridgeFile(res, 'bridge.py', 'text/x-python; charset=utf-8'); return; }

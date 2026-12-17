@@ -116,6 +116,24 @@ async function main() {
     assert(h.default_ttl_seconds === 300 && h.min_ttl_seconds === 2 && h.max_ttl_seconds === 3600,
       '/health reports configured TTL values, got ' + JSON.stringify(h));
 
+    // /health must remain a pure JSON API endpoint
+    assert((health.headers['content-type'] || '').indexOf('application/json') !== -1, '/health Content-Type is application/json');
+    assert(h.status === 'ok' && typeof h.uptime_seconds === 'number', '/health JSON shape preserved');
+
+    // /status is a separate HTML dashboard that reads /health
+    const statusPage = await request({ host: '127.0.0.1', port: 18080, path: '/status', method: 'GET' });
+    assert(statusPage.status === 200, 'GET /status 200, got ' + statusPage.status);
+    assert((statusPage.headers['content-type'] || '').indexOf('text/html') !== -1, '/status Content-Type is text/html');
+    assert(statusPage.body.indexOf('id="mUptime"') !== -1 && statusPage.body.indexOf("fetch('/health'") !== -1,
+      '/status contains live dashboard markup and health fetch');
+    assert(statusPage.body.indexOf('id="refreshBtn"') !== -1 && statusPage.body.indexOf('id="copyBtn"') !== -1,
+      '/status has Refresh and Copy JSON controls');
+    assert(statusPage.body.indexOf('Healthy') !== -1 && statusPage.body.indexOf('Degraded') !== -1 && statusPage.body.indexOf('Offline') !== -1,
+      '/status documents Healthy / Degraded / Offline states');
+    const healthAfterStatus = await request({ host: '127.0.0.1', port: 18080, path: '/health', method: 'GET' });
+    assert((healthAfterStatus.headers['content-type'] || '').indexOf('application/json') !== -1,
+      '/health still returns JSON after a /status request');
+
     const noAuth = await request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ target_url: 'http://127.0.0.1:18081/hello' }) });
     assert(noAuth.status === 401, 'POST without API key returns 401, got ' + noAuth.status);
 

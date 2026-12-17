@@ -351,7 +351,10 @@ Invoke-RestMethod -Method Delete `
 
 ## 6. Health
 
-`GET /health` — no authentication required.
+`GET /health` — no authentication required. Always returns JSON with `Content-Type: application/json`. This endpoint is unchanged and is intended for load balancers, uptime monitors, and scripts.
+
+`GET /status` — no authentication required. Returns a self-contained HTML dashboard (`Content-Type: text/html`) that polls `/health` every 10 seconds. It displays overall state (Healthy / Degraded / Offline), service name, base domain, active previews, human-readable uptime, default/minimum/maximum TTL, and the last successful update time, with manual Refresh and Copy JSON controls. All displayed values come from the live `/health` response; nothing is hardcoded in the page. A missing or malformed health response is shown as Degraded, and an unreachable endpoint as Offline.
+
 
 ```json
 {

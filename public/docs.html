@@ -140,11 +140,13 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     </a>
     <nav class="nav-links">
       <a href="/docs" class="active">Docs</a>
+      <a href="/status">Status</a>
       <a href="/#how">How It Works</a>
       <a href="/#security">Security</a>
       <a href="/#features">Features</a>
     </nav>
     <div class="nav-cta">
+      <a class="btn btn-ghost" href="/status">Status</a>
       <a class="btn btn-ghost" href="/">Landing</a>
       <a class="btn btn-primary" href="/#tester">Get Started</a>
     </div>
@@ -165,6 +167,7 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     <a href="#get-one" data-spy="get-one" data-endpoint="get"><span class="mini-badge mb-get">GET</span><span class="path">/api/temp-preview/{id}</span></a>
     <a href="#delete" data-spy="delete" data-endpoint="delete"><span class="mini-badge mb-delete">DELETE</span><span class="path">/api/temp-preview/{id}</span></a>
     <a href="#health" data-spy="health" data-endpoint="health"><span class="mini-badge mb-get">GET</span><span class="path">/health</span></a>
+    <a href="#status" data-spy="status"><span class="mini-badge mb-get">GET</span><span class="path">/status</span></a>
     <h4>Reference</h4>
     <a href="#status-codes" data-spy="status-codes">Status &amp; Error Codes</a>
     <a href="#response-schema" data-spy="response-schema">Response Schema</a>
@@ -363,6 +366,12 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     <p>Liveness probe for load balancers and uptime monitors. No authentication required.</p>
     <pre class="code" data-highlight>{ "status": "ok", "service": "meldrix-temp-preview", "base_domain": "p.meldrixai.xyz", "active_previews": 3, "default_ttl_seconds": 300, "min_ttl_seconds": 5, "max_ttl_seconds": 3600, "uptime_seconds": 812, "timestamp": "2026-12-13T18:38:29.618Z" }</pre>
 
+    <div class="method-row" id="status">
+      <span class="method-badge m-get">GET</span>
+      <span class="ep-path">/status</span>
+    </div>
+    <p>HTML health dashboard for this deployment. No authentication required. It polls <code class="inline">/health</code> every 10 seconds and shows overall state (Healthy / Degraded / Offline), service name, base domain, active previews, human-readable uptime, default/minimum/maximum TTL, and the last successful update time. Refresh and Copy JSON controls are included. Every displayed value comes from the live <code class="inline">/health</code> response — nothing is hardcoded in the page.</p>
+
     <h2 id="response-schema">Response Schema</h2>
     <p>Successful creation returns <code class="inline">201 Created</code> with this object. The same shape is returned by <code class="inline">GET /api/temp-preview/{id}</code>.</p>
     <table class="ref">
@@ -430,7 +439,7 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
 <footer>
   <div class="foot-in">
     <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.p.meldrixai.xyz</code> &middot; configurable TTL</span>
-    <nav><a href="/">Landing</a><a href="/docs">Docs</a><a href="/health">Health</a><a href="https://meldrix.com">meldrix.com</a></nav>
+    <nav><a href="/">Landing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/health">Health</a><a href="https://meldrix.com">meldrix.com</a></nav>
   </div>
 </footer>
 <script>
@@ -571,7 +580,7 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
   document.querySelectorAll('pre[data-highlight]').forEach(function(pre){
     pre.innerHTML = highlight(pre.textContent);
   });
-  var spyIds = ['overview','architecture','authentication','ttl','security-limits','create','get-one','delete','health','response-schema','status-codes'];
+  var spyIds = ['overview','architecture','authentication','ttl','security-limits','create','get-one','delete','health','status','response-schema','status-codes'];
   var spyLinks = document.querySelectorAll('[data-spy]');
   function setActive(id){
     spyLinks.forEach(function(a){ a.classList.toggle('active', a.getAttribute('data-spy') === id); });

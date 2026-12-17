@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Status — Meldrix Temp Preview</title>
+<meta name="description" content="Live health status for this self-hosted Meldrix Temp Preview deployment.">
+<style>
+:root{
+  --bg:#090a0d; --surface:#111318; --hover:#161920; --inset:#0c0e12;
+  --border:rgba(255,255,255,0.08); --border2:rgba(255,255,255,0.14);
+  --text:#ededef; --muted:#8a8f98; --muted2:#5c606a;
+  --accent:#3b82f6; --accent-hover:#2f6fe0; --accent-soft:rgba(59,130,246,0.12);
+  --green:#10b981; --red:#f87171; --amber:#fbbf24;
+  --radius:10px;
+  --mono:"JetBrains Mono","Fira Code",ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --sans:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.6;-webkit-font-smoothing:antialiased;overflow-x:hidden}
+a{color:inherit;text-decoration:none}
+a:hover{color:var(--accent)}
+code{font-family:var(--mono)}
+::selection{background:#2f6fe0;color:#fff}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.wrap{position:relative;z-index:1;max-width:1120px;margin:0 auto;padding:0 24px}
+header.nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(10px);background:rgba(9,10,13,0.88);border-bottom:1px solid var(--border)}
+.nav-in{max-width:1120px;margin:0 auto;padding:0 24px;height:56px;display:flex;align-items:center;gap:28px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600;letter-spacing:-.01em}
+.logo{width:28px;height:28px;border-radius:7px;background:var(--surface);border:1px solid var(--border2);display:grid;place-items:center;flex:none}
+.logo svg{width:15px;height:15px}
+.brand small{display:block;font-size:10px;font-weight:500;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);line-height:1.3}
+.brand .bname{font-size:14.5px;line-height:1.2}
+.nav-links{display:flex;gap:24px;margin-left:6px}
+.nav-links a{font-size:13.5px;color:var(--muted);font-weight:500}
+.nav-links a:hover,.nav-links a.active{color:var(--text)}
+.nav-cta{margin-left:auto;display:flex;gap:8px;align-items:center}
+.btn{display:inline-flex;align-items:center;gap:7px;font-size:13.5px;font-weight:550;border-radius:8px;padding:8px 14px;border:1px solid transparent;cursor:pointer;transition:background .12s ease,border-color .12s;white-space:nowrap;font-family:var(--sans)}
+.btn-primary{background:var(--accent);color:#fff}
+.btn-primary:hover{background:var(--accent-hover)}
+.btn-ghost{background:var(--surface);border-color:var(--border);color:var(--text)}
+.btn-ghost:hover{background:var(--hover);border-color:var(--border2)}
+.btn:disabled{opacity:.55;cursor:not-allowed}
+.btn:focus-visible,.nav a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* Page */
+.shell{max-width:1040px;margin:0 auto;padding:44px 24px 72px}
+.page-head{margin-bottom:26px}
+.eyebrow{font-family:var(--mono);font-size:10.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--muted2)}
+h1{font-size:clamp(30px,4.5vw,42px);line-height:1.1;letter-spacing:-.035em;font-weight:650;margin:10px 0 8px}
+.lead{color:var(--muted);font-size:15px;max-width:640px;line-height:1.65}
+.lead code{color:#9db4d8;font-size:.9em}
+
+/* Overall state */
+.overall{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:22px 24px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+.overall-main{display:flex;align-items:center;gap:14px;min-width:0}
+.state{display:inline-flex;align-items:center;gap:10px;font-size:19px;font-weight:650;letter-spacing:-.01em}
+.state-dot{width:11px;height:11px;border-radius:50%;flex:none;background:var(--muted2);box-shadow:0 0 0 4px rgba(255,255,255,0.04)}
+.state-healthy .state-dot{background:var(--green);box-shadow:0 0 0 4px rgba(16,185,129,0.14)}
+.state-degraded .state-dot{background:var(--amber);box-shadow:0 0 0 4px rgba(251,191,36,0.14)}
+.state-offline .state-dot{background:var(--red);box-shadow:0 0 0 4px rgba(248,113,113,0.14)}
+.state-healthy #stateLabel{color:var(--green)}
+.state-degraded #stateLabel{color:var(--amber)}
+.state-offline #stateLabel{color:var(--red)}
+.state-detail{color:var(--muted);font-size:13.5px;margin-top:4px}
+.poll-note{margin-left:auto;font-family:var(--mono);font-size:11.5px;color:var(--muted2);white-space:nowrap}
+
+/* Metrics */
+.section-title{font-size:12px;font-family:var(--mono);font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted2);margin:30px 0 12px}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.metric{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:15px 17px;min-width:0}
+.metric dt{font-size:10.5px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2);margin-bottom:7px}
+.metric dd{font-family:var(--mono);font-size:16px;font-weight:600;letter-spacing:-.01em;color:var(--text);overflow-wrap:anywhere}
+.metric dd.pending{color:var(--muted2)}
+
+/* Toolbar and messages */
+.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:22px}
+.last-good{font-family:var(--mono);font-size:11.5px;color:var(--muted2);margin-left:auto}
+.error-box{margin-top:16px;border:1px solid rgba(248,113,113,0.28);border-left:2px solid var(--red);background:rgba(248,113,113,0.06);border-radius:8px;padding:12px 15px;color:#fca5a5;font-size:13.5px}
+.error-box[hidden]{display:none}
+.footnote{margin-top:26px;font-size:12px;color:var(--muted2);font-family:var(--mono)}
+.footnote a{color:#7aa8f8}
+footer{border-top:1px solid var(--border);padding:22px 0 30px}
+.foot-in{display:flex;align-items:center;gap:16px;flex-wrap:wrap;font-size:12px;color:var(--muted2)}
+.foot-in nav{margin-left:auto;display:flex;gap:18px;flex-wrap:wrap}
+.foot-in a:hover{color:var(--text)}
+
+/* Responsive */
+@media(max-width:900px){
+  .metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .poll-note{margin-left:0;width:100%}
+}
+@media(max-width:600px){
+  .nav-links{display:none}
+  .nav-in{padding:0 16px;gap:12px}
+  .nav-cta .btn-ghost{display:none}
+  .shell{padding:30px 16px 56px}
+  .overall{padding:18px}
+  .metrics{grid-template-columns:1fr}
+  .last-good{margin-left:0;width:100%}
+  .foot-in nav{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+  html{scroll-behavior:auto}
+}
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="nav-in">
+    <a class="brand" href="/">
+      <span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4.5 13.5H11L9.5 22 19 10h-6.5L13 2z"/></svg></span>
+      <span><span class="bname">Meldrix</span><small>Temp Preview</small></span>
+    </a>
+    <nav class="nav-links" aria-label="Main navigation">
+      <a href="/">Landing</a>
+      <a href="/docs">Docs</a>
+      <a href="/status" class="active" aria-current="page">Status</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="btn btn-ghost" href="/health">Raw JSON</a>
+      <a class="btn btn-primary" href="/docs">API Docs</a>
+    </div>
+  </div>
+</header>
+
+<main class="shell" id="main" aria-busy="true">
+  <div class="page-head">
+    <p class="eyebrow">Service health</p>
+    <h1>Status</h1>
+    <p class="lead">Live snapshot of this self-hosted preview service. Every value below is read from <code>/health</code>, refreshed automatically every 10 seconds.</p>
+  </div>
+
+  <section class="overall" aria-labelledby="overall-heading">
+    <h2 id="overall-heading" class="sr-only">Overall service status</h2>
+    <div class="overall-main">
+      <div class="state" id="state" role="status" aria-live="polite" aria-label="Loading service status">
+        <span class="state-dot" id="stateDot" aria-hidden="true"></span>
+        <span id="stateLabel">Loading…</span>
+      </div>
+    </div>
+    <p class="state-detail" id="stateDetail">Fetching the latest health data.</p>
+    <span class="poll-note" id="pollNote">Checking /health…</span>
+  </section>
+
+  <section aria-labelledby="metrics-heading">
+    <h2 id="metrics-heading" class="section-title">Current values</h2>
+    <dl class="metrics">
+      <div class="metric"><dt>Service</dt><dd id="mService" class="pending">—</dd></div>
+      <div class="metric"><dt>Base domain</dt><dd id="mDomain" class="pending">—</dd></div>
+      <div class="metric"><dt>Active previews</dt><dd id="mActive" class="pending">—</dd></div>
+      <div class="metric"><dt>Uptime</dt><dd id="mUptime" class="pending">—</dd></div>
+      <div class="metric"><dt>Default TTL</dt><dd id="mDefaultTtl" class="pending">—</dd></div>
+      <div class="metric"><dt>Minimum TTL</dt><dd id="mMinTtl" class="pending">—</dd></div>
+      <div class="metric"><dt>Maximum TTL</dt><dd id="mMaxTtl" class="pending">—</dd></div>
+      <div class="metric"><dt>Last updated</dt><dd id="mUpdated" class="pending">—</dd></div>
+    </dl>
+  </section>
+
+  <div class="toolbar" role="group" aria-label="Dashboard actions">
+    <button type="button" class="btn btn-primary" id="refreshBtn">Refresh now</button>
+    <button type="button" class="btn btn-ghost" id="copyBtn">Copy JSON</button>
+    <span class="last-good" id="lastGood" aria-live="polite">Last successful update: —</span>
+  </div>
+
+  <div class="error-box" id="errorBox" role="alert" hidden></div>
+
+  <p class="footnote">Raw endpoint: <a href="/health">/health</a> &middot; Auto-refresh: 10s &middot; No authentication required</p>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.p.meldrixai.xyz</code> &middot; configurable TTL</span>
+    <nav aria-label="Footer navigation">
+      <a href="/">Landing</a><a href="/docs">Docs</a><a href="/health">Health</a><a href="https://meldrix.com">meldrix.com</a>
+    </nav>
+  </div>
+</footer>
+<script>
+(function(){
+  'use strict';
+  var REFRESH_MS = 10000;
+  var TIMEOUT_MS = 8000;
+  var DASH = '—';
+  var SECONDS_PER_HOUR = 3600;
+  var SECONDS_PER_DAY = 86400;
+
+  var el = {
+    main: document.getElementById('main'),
+    state: document.getElementById('state'),
+    stateLabel: document.getElementById('stateLabel'),
+    stateDetail: document.getElementById('stateDetail'),
+    pollNote: document.getElementById('pollNote'),
+    service: document.getElementById('mService'),
+    domain: document.getElementById('mDomain'),
+    active: document.getElementById('mActive'),
+    uptime: document.getElementById('mUptime'),
+    defaultTtl: document.getElementById('mDefaultTtl'),
+    minTtl: document.getElementById('mMinTtl'),
+    maxTtl: document.getElementById('mMaxTtl'),
+    updated: document.getElementById('mUpdated'),
+    refreshBtn: document.getElementById('refreshBtn'),
+    copyBtn: document.getElementById('copyBtn'),
+    lastGood: document.getElementById('lastGood'),
+    errorBox: document.getElementById('errorBox')
+  };
+
+  var inFlight = false;
+  var lastRaw = null;
+  var lastGoodAt = null;
+
+  function setText(node, value, pending){
+    var empty = value === null || value === undefined || value === '';
+    node.textContent = empty ? DASH : String(value);
+    node.classList.toggle('pending', empty || !!pending);
+  }
+  function formatUptime(seconds){
+    if (!Number.isFinite(seconds) || seconds < 0) return DASH;
+    var total = Math.floor(seconds);
+    var days = Math.floor(total / SECONDS_PER_DAY); total -= days * SECONDS_PER_DAY;
+    var hours = Math.floor(total / SECONDS_PER_HOUR); total -= hours * SECONDS_PER_HOUR;
+    var minutes = Math.floor(total / 60);
+    var secs = total - minutes * 60;
+    return days + 'd ' + hours + 'h ' + minutes + 'm ' + secs + 's';
+  }
+  function formatTtl(value){
+    return Number.isFinite(value) && value >= 0 ? value + 's' : DASH;
+  }
+  function formatTime(value){
+    var date = new Date(value);
+    return isNaN(date.getTime()) ? DASH : date.toLocaleString();
+  }
+  function setState(kind, label, detail){
+    el.state.className = 'state state-' + kind;
+    el.stateLabel.textContent = label;
+    el.stateDetail.textContent = detail;
+    el.state.setAttribute('aria-label', label + '. ' + detail);
+  }
+  function showError(message){
+    el.errorBox.textContent = message;
+    el.errorBox.hidden = false;
+  }
+  function hideError(){
+    el.errorBox.textContent = '';
+    el.errorBox.hidden = true;
+  }
+  function isComplete(data){
+    if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
+    return typeof data.status === 'string' &&
+      typeof data.service === 'string' && data.service.length > 0 &&
+      typeof data.base_domain === 'string' && data.base_domain.length > 0 &&
+      Number.isFinite(data.active_previews) && data.active_previews >= 0 &&
+      Number.isFinite(data.default_ttl_seconds) && data.default_ttl_seconds > 0 &&
+      Number.isFinite(data.min_ttl_seconds) && data.min_ttl_seconds > 0 &&
+      Number.isFinite(data.max_ttl_seconds) && data.max_ttl_seconds > 0 &&
+      Number.isFinite(data.uptime_seconds) && data.uptime_seconds >= 0 &&
+      typeof data.timestamp === 'string' && !isNaN(new Date(data.timestamp).getTime());
+  }
+  function render(data, complete){
+    setText(el.service, data.service, !data.service);
+    setText(el.domain, data.base_domain, !data.base_domain);
+    setText(el.active, Number.isFinite(data.active_previews) ? data.active_previews : null, !Number.isFinite(data.active_previews));
+    setText(el.uptime, formatUptime(data.uptime_seconds), !Number.isFinite(data.uptime_seconds));
+    setText(el.defaultTtl, formatTtl(data.default_ttl_seconds), !Number.isFinite(data.default_ttl_seconds));
+    setText(el.minTtl, formatTtl(data.min_ttl_seconds), !Number.isFinite(data.min_ttl_seconds));
+    setText(el.maxTtl, formatTtl(data.max_ttl_seconds), !Number.isFinite(data.max_ttl_seconds));
+    setText(el.updated, formatTime(data.timestamp), !data.timestamp || isNaN(new Date(data.timestamp).getTime()));
+    if (complete) {
+      lastGoodAt = new Date();
+      el.lastGood.textContent = 'Last successful update: ' + lastGoodAt.toLocaleTimeString();
+    }
+  }
+
+  async function refresh(){
+    if (inFlight) return;
+    inFlight = true;
+    el.refreshBtn.disabled = true;
+    el.main.setAttribute('aria-busy', 'true');
+    el.pollNote.textContent = 'Checking /health…';
+
+    var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    var timeout = controller ? setTimeout(function(){ controller.abort(); }, TIMEOUT_MS) : null;
+    try {
+      var response = await fetch('/health', {
+        method: 'GET',
+        cache: 'no-store',
+        headers: { 'accept': 'application/json' },
+        signal: controller ? controller.signal : undefined
+      });
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      var text = await response.text();
+      var data;
+      try { data = JSON.parse(text); }
+      catch (parseError) { throw new Error('invalid JSON from /health'); }
+
+      lastRaw = text;
+      var complete = isComplete(data);
+      render(data, complete);
+      hideError();
+
+      if (complete && data.status === 'ok') {
+        setState('healthy', 'Healthy', 'Service is responding normally.');
+      } else if (complete) {
+        setState('degraded', 'Degraded', 'Health endpoint responded with status: ' + data.status + '.');
+      } else {
+        setState('degraded', 'Degraded', 'Health response is incomplete or malformed. Unavailable values are shown as ' + DASH + '.');
+      }
+      el.pollNote.textContent = 'Updated ' + new Date().toLocaleTimeString();
+    } catch (error) {
+      var reason = error && error.name === 'AbortError' ? 'request timed out' : (error && error.message ? error.message : 'unknown error');
+      setState('offline', 'Offline', 'Cannot reach /health: ' + reason + '.');
+      showError('Connection error: ' + reason + '. Retrying automatically every 10 seconds.');
+      el.pollNote.textContent = 'Connection failed';
+    } finally {
+      if (timeout) clearTimeout(timeout);
+      inFlight = false;
+      el.refreshBtn.disabled = false;
+      el.main.setAttribute('aria-busy', 'false');
+    }
+  }
+
+  function copyJson(){
+    if (!lastRaw) {
+      showError('No health data to copy yet. Wait for the first successful update.');
+      return;
+    }
+    var done = function(){
+      el.copyBtn.textContent = 'Copied';
+      setTimeout(function(){ el.copyBtn.textContent = 'Copy JSON'; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(lastRaw).then(done, function(){ fallbackCopy(done); });
+    } else {
+      fallbackCopy(done);
+    }
+  }
+  function fallbackCopy(done){
+    var area = document.createElement('textarea');
+    area.value = lastRaw;
+    area.setAttribute('readonly', '');
+    area.style.position = 'fixed';
+    area.style.opacity = '0';
+    document.body.appendChild(area);
+    area.select();
+    try {
+      if (document.execCommand('copy')) done();
+      else showError('Copy was blocked by the browser. Use the raw /health endpoint instead.');
+    } catch (copyError) {
+      showError('Copy was blocked by the browser. Use the raw /health endpoint instead.');
+    }
+    document.body.removeChild(area);
+  }
+
+  el.refreshBtn.addEventListener('click', refresh);
+  el.copyBtn.addEventListener('click', copyJson);
+  document.addEventListener('visibilitychange', function(){
+    if (!document.hidden) refresh();
+  });
+
+  refresh();
+  setInterval(refresh, REFRESH_MS);
+})();
+</script>
+</body>
+</html>

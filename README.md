@@ -67,11 +67,12 @@ Full walkthrough: [Localhost Bridge Guide](docs/BRIDGE.md).
 
 ## API at a glance
 
-All API routes require `Authorization: Bearer <API_KEY>` (or `X-API-Key`) except `/health`, the landing/docs pages, and bridge endpoints (which use their own one-time bridge token).
+All API routes require `Authorization: Bearer <API_KEY>` (or `X-API-Key`) except `/health`, the `/status` dashboard, the landing/docs pages, and bridge endpoints (which use their own one-time bridge token).
 
 | Method | Path | Purpose |
 |--------|------|---------|
 | `GET` | `/health` | Service status, active preview count, uptime (no auth) |
+| `GET` | `/status` | HTML health dashboard that reads `/health` (no auth) |
 | `POST` | `/api/temp-preview` | Create a public URL or localhost preview |
 | `GET` | `/api/temp-previews` | List previews owned by your key |
 | `GET` | `/api/temp-preview/<subdomain>` | Get one preview |
@@ -110,6 +111,13 @@ Every variable below is read by `src/config.js`. All are optional; the defaults 
 | `BRIDGE_REQUEST_TIMEOUT_MS` | `30000` | Visitor wait for bridge result | Keep default | Optional |
 | `BRIDGE_MAX_BODY_BYTES` | `10485760` | Max buffered bridged request body (10 MB) | Lower if you want tighter limits | Optional |
 
+
+
+## Status dashboard
+
+`GET /status` serves a self-contained, responsive HTML dashboard for this deployment. It polls `GET /health` every 10 seconds and shows overall state (Healthy / Degraded / Offline), service name, base domain, active previews, human-readable uptime, default/minimum/maximum TTL, and the last successful update time. It includes a manual Refresh button and a Copy JSON button for the raw health response.
+
+`GET /health` remains a pure JSON endpoint — its response is unchanged. The dashboard is a separate page with no external assets or dependencies, so it works on any static host that can reach the API. See [API documentation](docs/API.md#health) for the JSON shape.
 
 ## Preview lifetime (TTL)
 
