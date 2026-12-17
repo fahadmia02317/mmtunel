@@ -1,7 +1,7 @@
 {
   "name": "meldrix-temp-preview",
   "version": "1.0.0",
-  "description": "Standalone 5-minute temporary preview tunnel for Meldrix. API-key only, no CLI/login, auto-subdomains on *.p.meldrixai.xyz",
+  "description": "Standalone temporary preview tunnel for Meldrix. Configurable TTL (5-minute default), API-key only, no CLI/login, auto-subdomains on *.p.meldrixai.xyz",
   "main": "src/server.js",
   "type": "commonjs",
   "scripts": {

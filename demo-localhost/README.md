@@ -44,12 +44,12 @@ Open `preview_url` from any browser. The landing page heading reads "Hello from 
 
 ## Step 5: Expiry
 
-After 300 seconds the preview URL returns `410 Gone` and the bridge exits by itself. Create a new preview (Step 2) for a new link.
+After the configured TTL (300 seconds by default) the preview URL returns `410 Gone` and the bridge exits by itself. Create a new preview (Step 2) for a new link.
 
 ## Troubleshooting
 
 - `502 Bridge Offline`: the bridge is not running. Start it again with the same id and token.
 - Bridge cannot reach the local app: this demo is not listening on the port you passed. Check `curl http://localhost:3000/health`.
 - `401`: wrong bridge token. Use the exact `bridge_command` from the create response.
-- `410 Gone`: the 5 minutes elapsed. Create a new preview.
+- `410 Gone`: the configured lifetime elapsed. Create a new preview.
 

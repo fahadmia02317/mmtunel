@@ -71,14 +71,17 @@ function lookupPreview(subdomain) {
   }
   return { state: 'ok', entry: existing };
 }
+function escHtml(value) {
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
 function landingHtml() {
   try { return fs.readFileSync(path.join(process.cwd(), 'public', 'index.html'), 'utf8'); } catch (e) {}
   return '<!doctype html><html><head><meta charset="utf-8"><title>Meldrix Temp Preview</title></head>' +
     '<body style="font-family:system-ui,sans-serif;max-width:720px;margin:48px auto;padding:0 20px;line-height:1.6">' +
     '<h1>Meldrix Temporary Preview</h1>' +
-    '<p>Instant 5-minute previews at <code>*.p.meldrixai.xyz</code>. No CLI, no login, no download.</p>' +
+    '<p>Instant temporary previews at <code>*.' + escHtml(config.baseDomain) + '</code>. Default lifetime ' + config.defaultTtlSeconds + 's (configurable). No CLI, no login, no download.</p>' +
     '<p>Create one with a single API call:</p>' +
-    '<pre style="background:#111;color:#eee;padding:16px;overflow:auto">curl -X POST https://p.meldrixai.xyz/api/temp-preview \\\n' +
+    '<pre style="background:#111;color:#eee;padding:16px;overflow:auto">curl -X POST https://' + escHtml(config.baseDomain) + '/api/temp-preview \\\n' +
     '  -H "Authorization: Bearer YOUR_MELDRIX_API_KEY" \\\n' +
     '  -H "Content-Type: application/json" \\\n' +
     '  -d \'{"target_url":"https://example.com"}\'</pre>' +
@@ -110,9 +113,11 @@ async function handleCreatePreview(req, res) {
   let ttl = config.defaultTtlSeconds;
   const ttlRaw = body.ttl_seconds !== undefined ? body.ttl_seconds : body.ttlSeconds;
   if (ttlRaw !== undefined && ttlRaw !== null) {
-    const n = parseInt(ttlRaw, 10);
-    if (!Number.isFinite(n) || n < 1) throw validate.httpError(400, 'ttl_seconds must be a positive integer');
-    ttl = Math.min(Math.max(n, config.minTtlSeconds), config.maxTtlSeconds);
+    const n = Number(ttlRaw);
+    if (!Number.isSafeInteger(n) || n < 1) throw validate.httpError(400, 'ttl_seconds must be a positive integer');
+    if (n < config.minTtlSeconds) throw validate.httpError(400, 'ttl_seconds must be at least ' + config.minTtlSeconds + ' seconds');
+    if (n > config.maxTtlSeconds) throw validate.httpError(400, 'ttl_seconds must be at most ' + config.maxTtlSeconds + ' seconds');
+    ttl = n;
   }
   store.sweepExpired();
   if (store.size >= config.maxTotalPreviews) throw validate.httpError(429, 'global preview limit reached, try again shortly');
@@ -260,7 +265,7 @@ async function handleRequest(req, res) {
       await proxy.proxyHttp(req, res, result.entry); return;
     }
     if (result.state === 'expired') {
-      proxy.sendPreviewError(req, res, 410, 'Preview Expired', 'This 5-minute preview has expired. Create a new one from Meldrix.');
+      proxy.sendPreviewError(req, res, 410, 'Preview Expired', 'This temporary preview has expired. Create a new one.');
       return;
     }
     proxy.sendPreviewError(req, res, 404, 'Not Found', 'This preview does not exist or has expired.');
@@ -271,7 +276,7 @@ async function handleRequest(req, res) {
   const pathname = urlObj.pathname;
   try {
     if (req.method === 'GET' && pathname === '/health') {
-      sendJson(res, 200, { status: 'ok', service: 'meldrix-temp-preview', base_domain: config.baseDomain, active_previews: store.size, uptime_seconds: Math.floor((Date.now() - startedAtMs) / 1000), timestamp: new Date().toISOString() });
+      sendJson(res, 200, { status: 'ok', service: 'meldrix-temp-preview', base_domain: config.baseDomain, active_previews: store.size, default_ttl_seconds: config.defaultTtlSeconds, min_ttl_seconds: config.minTtlSeconds, max_ttl_seconds: config.maxTtlSeconds, uptime_seconds: Math.floor((Date.now() - startedAtMs) / 1000), timestamp: new Date().toISOString() });
       return;
     }
     if (req.method === 'GET' && pathname === '/') {
@@ -352,7 +357,7 @@ if (cleanupTimer.unref) cleanupTimer.unref();
 
 server.listen(config.port, config.host, function() {
   console.log('meldrix-temp-preview listening on http://' + config.host + ':' + config.port);
-  console.log('base_domain=' + config.baseDomain + ' default_ttl=' + config.defaultTtlSeconds + 's max_ttl=' + config.maxTtlSeconds + 's');
+  console.log('base_domain=' + config.baseDomain + ' default_ttl=' + config.defaultTtlSeconds + 's min_ttl=' + config.minTtlSeconds + 's max_ttl=' + config.maxTtlSeconds + 's');
   console.log('auth_mode=' + (config.apiKeyValidateUrl ? 'remote-validate-url' : (config.apiKeys.size ? 'local-api-keys' : (config.allowUnauthenticatedDev ? 'dev-anon' : 'MISCONFIGURED-no-keys'))));
   console.log('allow_private_targets=' + config.allowPrivateTargets + ' max_concurrent_per_key=' + config.maxConcurrentPerKey + ' rate_per_min=' + config.rateLimitPerMinute);
 });

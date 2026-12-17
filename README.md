@@ -13,14 +13,14 @@ Licensed under the [MIT License](LICENSE). Commercial use, modification, distrib
 | **Public URL reverse proxy** | A reachable `http(s)` URL (staging server, Vercel preview, Cloudflare Tunnel, etc.) | `https://pv-<random>.<your-domain>` that reverse-proxies to it, including WebSocket upgrades |
 | **Localhost bridge** | A local port on your machine | The same kind of temporary URL, served through a lightweight outbound bridge client you run locally |
 
-Both modes create an automatic temporary subdomain, expire automatically (300 seconds by default), and are created with a single authenticated API request.
+Both modes create an automatic temporary subdomain, expire automatically after a configurable lifetime (300 seconds by default), and are created with a single authenticated API request.
 
 ## Features
 
 - **Public URL reverse proxy** — HTTP methods, bodies, headers, status codes, and WebSocket upgrades are forwarded.
 - **Localhost bridge** — expose a local dev server without installing packages; Node.js and Python 3 clients use only their standard libraries.
 - **Automatic temporary subdomains** — `pv-<random>` on your own wildcard domain.
-- **Configurable TTL** — default 300s, with configurable minimum and maximum.
+- **Configurable TTL** — default 300s; self-hosters set their own minimum and maximum via environment variables, up to 24 hours with `MAX_TTL_SECONDS=86400`.
 - **API-key authentication** — local key store or remote validation endpoint.
 - **Docker deployment** — small Alpine-based image, non-root user, built-in healthcheck.
 - **Automatic expiration and cleanup** — expired previews are deleted from memory and return `410 Gone`.
@@ -92,9 +92,9 @@ Every variable below is read by `src/config.js`. All are optional; the defaults 
 | `PORT` | `8080` | HTTP listen port | Set to `80` on Vercel containers; otherwise any port your host routes to | Optional |
 | `HOST` | `0.0.0.0` | Bind address | Keep `0.0.0.0` in Docker/VPS | Optional |
 | `BASE_DOMAIN` | `p.meldrixai.xyz` | Preview apex domain | Set to your own domain, e.g. `p.example.com` | Optional |
-| `DEFAULT_TTL_SECONDS` | `300` | TTL when request omits `ttl_seconds` | 300 is a good default | Optional |
-| `MIN_TTL_SECONDS` | `5` | Lower clamp for requested TTL | Keep small; smoke tests lower it locally | Optional |
-| `MAX_TTL_SECONDS` | `300` | Hard upper clamp for requested TTL | Keep 300 unless you have a reason | Optional |
+| `DEFAULT_TTL_SECONDS` | `300` | Lifetime used when a request omits `ttl_seconds` | Keep 300 for Meldrix compatibility | Optional |
+| `MIN_TTL_SECONDS` | `5` | Shortest allowed requested TTL; below this returns `400` | Keep small; tests lower it locally | Optional |
+| `MAX_TTL_SECONDS` | `3600` | Longest allowed requested TTL; above this returns `400` | 3600 default; use `86400` for 24h, subject to hosting limits | Optional |
 | `API_KEYS` | empty | Comma-separated local key store (Mode A) | Set a long random key, or use Mode B | One auth mode required |
 | `API_KEY_VALIDATE_URL` | empty | Remote key validation endpoint (Mode B, takes precedence) | Use if your backend owns key issuance | One auth mode required |
 | `API_KEY_VALIDATE_TIMEOUT_MS` | `3000` | Timeout for Mode B calls | Keep default | Optional |
@@ -109,6 +109,35 @@ Every variable below is read by `src/config.js`. All are optional; the defaults 
 | `BRIDGE_POLL_TIMEOUT_MS` | `25000` | Long-poll wait before `204` | Keep below platform request limit | Optional |
 | `BRIDGE_REQUEST_TIMEOUT_MS` | `30000` | Visitor wait for bridge result | Keep default | Optional |
 | `BRIDGE_MAX_BODY_BYTES` | `10485760` | Max buffered bridged request body (10 MB) | Lower if you want tighter limits | Optional |
+
+
+## Preview lifetime (TTL)
+
+Lifetime is fully controlled by the three environment variables above. Nothing is hardcoded to 300 seconds in the request path, error pages, cleanup loop, or bridge lifecycle.
+
+- Omit `ttl_seconds` and the preview lives for `DEFAULT_TTL_SECONDS` (300 by default).
+- Supply `ttl_seconds` and it must be an integer between `MIN_TTL_SECONDS` (5) and `MAX_TTL_SECONDS` (3600). Out-of-range, zero, negative, fractional, or non-numeric values return `400` with a clear message. **No preview is created with a silently adjusted lifetime.**
+- The same rules apply to public URL mode and localhost bridge mode. `expires_at`, the cleanup sweeper, expired-preview `410 Gone` responses, and bridge termination all use the effective TTL.
+- `/health` reports `default_ttl_seconds`, `min_ttl_seconds`, and `max_ttl_seconds` so you can confirm the running configuration.
+- Invalid environment values (non-integers, `MIN_TTL_SECONDS` greater than `MAX_TTL_SECONDS`, or a default outside the range) make the service fail at startup with an explicit error instead of guessing.
+
+Example — 24-hour maximum for a self-hosted instance:
+
+```bash
+# .env
+DEFAULT_TTL_SECONDS=3600
+MIN_TTL_SECONDS=30
+MAX_TTL_SECONDS=86400
+```
+
+```bash
+curl -X POST https://p.example.com/api/temp-preview \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"target_url":"https://example.com","ttl_seconds":86400}'
+```
+
+Longer previews keep entries in memory and bridge connections open longer. Choose values your RAM, concurrent-preview caps, and hosting provider's request-duration and fair-use policies can support. On Vercel, idle instances scale down after five minutes, so long TTLs are not durable there — see the [Vercel guide](docs/VERCEL.md#limitations-and-when-to-use-a-vps).
 
 ## Deployment
 

@@ -70,9 +70,9 @@ Recommended additions:
 | Variable | Suggested value | Why |
 |----------|-----------------|-----|
 | `HOST` | `0.0.0.0` | Listen on all interfaces inside the container |
-| `DEFAULT_TTL_SECONDS` | `300` | 5-minute previews |
-| `MIN_TTL_SECONDS` | `5` | Lower clamp |
-| `MAX_TTL_SECONDS` | `300` | Hard cap |
+| `DEFAULT_TTL_SECONDS` | `300` | 5-minute default for Meldrix compatibility |
+| `MIN_TTL_SECONDS` | `5` | Shortest allowed TTL; below this returns 400 |
+| `MAX_TTL_SECONDS` | `3600` | Longest allowed TTL; above this returns 400. `86400` allows 24h but is not durable with scale-to-zero |
 | `RATE_LIMIT_PER_MINUTE` | `30` | Per-key creation limit |
 | `MAX_CONCURRENT_PER_KEY` | `5` | Per-key active cap |
 | `MAX_TOTAL_PREVIEWS` | `1000` | Global cap — lower it on Hobby |

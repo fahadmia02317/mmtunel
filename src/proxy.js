@@ -2,6 +2,7 @@
 const http = require('http');
 const https = require('https');
 const validate = require('./validate');
+const config = require('./config');
 
 function wantsHtml(req) {
   const a = String(req.headers.accept || '');
@@ -32,7 +33,7 @@ function sendPreviewError(req, res, status, title, message) {
     else if (isMissing) heading = 'Preview not found';
     let explain = '';
     if (isExpired || isMissing) {
-      explain = '<p class="explain">Temporary previews on <code>*.p.meldrixai.xyz</code> live for <b>5 minutes (300 seconds)</b> only. Once that time runs out, the subdomain is deleted automatically and this link stops working. Create a new preview to get a fresh link.</p>';
+      explain = '<p class="explain">Temporary previews on <code>*.' + escHtml(config.baseDomain) + '</code> are short-lived. This server uses a default lifetime of <b>' + config.defaultTtlSeconds + ' seconds</b> (minimum ' + config.minTtlSeconds + 's, maximum ' + config.maxTtlSeconds + 's). Once the preview expires, the subdomain is deleted automatically and this link stops working. Create a new preview to get a fresh link.</p>';
     }
     const css = [
       '*{box-sizing:border-box;margin:0;padding:0}',
@@ -63,10 +64,10 @@ function sendPreviewError(req, res, status, title, message) {
       '<p class="msg">' + escHtml(message) + '</p>' +
       explain +
       '<div class="actions">' +
-      '<a class="btn btn-primary" href="https://p.meldrixai.xyz">Create a new preview</a>' +
-      '<a class="btn btn-ghost" href="https://p.meldrixai.xyz/docs">Read the docs</a>' +
+      '<a class="btn btn-primary" href="https://' + escHtml(config.baseDomain) + '">Create a new preview</a>' +
+      '<a class="btn btn-ghost" href="https://' + escHtml(config.baseDomain) + '/docs">Read the docs</a>' +
       '</div>' +
-      '<p class="foot">Meldrix Temp Preview &middot; *.p.meldrixai.xyz &middot; 300s TTL</p>' +
+      '<p class="foot">Meldrix Temp Preview &middot; *.' + escHtml(config.baseDomain) + ' &middot; default ' + config.defaultTtlSeconds + 's TTL</p>' +
       '</main></body></html>';
     res.writeHead(status, applyNoCacheHeaders({ 'content-type': 'text/html; charset=utf-8' }));
     res.end(body);

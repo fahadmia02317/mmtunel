@@ -35,6 +35,16 @@ function startBridge(id, token) {
   child.stderr.on('data', function(d) { process.stderr.write('[bridge-err] ' + d); });
   return child;
 }
+function createLocal(body) {
+  return request({
+    host: '127.0.0.1', port: 18080, path: '/api/temp-preview', method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: 'Bearer testkey123' },
+    body: JSON.stringify(Object.assign({ mode: 'localhost', local_port: 18081 }, body || {}))
+  });
+}
+function del(subdomain) {
+  return request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview/' + subdomain, method: 'DELETE', headers: { authorization: 'Bearer testkey123' } });
+}
 
 async function main() {
   const target = http.createServer(function(req, res) {
@@ -47,7 +57,7 @@ async function main() {
   const env = Object.assign({}, process.env, {
     PORT: '18080', HOST: '127.0.0.1', BASE_DOMAIN: 'p.meldrixai.xyz',
     API_KEYS: 'testkey123', ALLOW_PRIVATE_TARGETS: 'true',
-    DEFAULT_TTL_SECONDS: '300', MAX_TTL_SECONDS: '300', MIN_TTL_SECONDS: '1',
+    DEFAULT_TTL_SECONDS: '300', MIN_TTL_SECONDS: '2', MAX_TTL_SECONDS: '3600',
     RATE_LIMIT_PER_MINUTE: '30', MAX_CONCURRENT_PER_KEY: '5',
     BRIDGE_OFFLINE_AFTER_MS: '2000', BRIDGE_POLL_TIMEOUT_MS: '3000', BRIDGE_REQUEST_TIMEOUT_MS: '10000'
   });
@@ -58,20 +68,46 @@ async function main() {
   let bridge2 = null;
 
   try {
-    await waitHealth(18080);
-    assert(true, 'GET /health 200');
+    const health = await waitHealth(18080);
+    assert(health.status === 200, 'GET /health 200');
+    const h = JSON.parse(health.body);
+    assert(h.default_ttl_seconds === 300 && h.min_ttl_seconds === 2 && h.max_ttl_seconds === 3600,
+      'localhost mode uses the same TTL config, got ' + JSON.stringify(h));
 
     const noAuth = await request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview', method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ mode: 'localhost', local_port: 18081 }) });
     assert(noAuth.status === 401, 'localhost create without API key returns 401, got ' + noAuth.status);
 
-    const badPort = await request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview', method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer testkey123' }, body: JSON.stringify({ mode: 'localhost', local_port: 99999 }) });
+    const badPort = await createLocal({ local_port: 99999 });
     assert(badPort.status === 400, 'invalid local_port returns 400, got ' + badPort.status);
 
-    const created = await request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview', method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer testkey123' }, body: JSON.stringify({ mode: 'localhost', local_port: 18081, ttl_seconds: 60 }) });
+    // Default TTL in localhost mode
+    const def = await createLocal({});
+    assert(def.status === 201, 'localhost create without ttl_seconds returns 201, got ' + def.status + ' ' + def.body);
+    const defData = JSON.parse(def.body);
+    assert(defData.ttl_seconds === 300, 'localhost omitted ttl uses DEFAULT_TTL_SECONDS=300, got ' + defData.ttl_seconds);
+    assert((await del(defData.subdomain)).status === 200, 'DELETE default localhost preview returns 200');
+
+    // Custom TTL in localhost mode
+    const custom = await createLocal({ ttl_seconds: 120 });
+    assert(custom.status === 201, 'localhost custom ttl_seconds=120 returns 201, got ' + custom.status);
+    const customData = JSON.parse(custom.body);
+    assert(customData.ttl_seconds === 120, 'localhost custom ttl echoed exactly, got ' + customData.ttl_seconds);
+    assert((await del(customData.subdomain)).status === 200, 'DELETE custom localhost preview returns 200');
+
+    // Invalid TTLs in localhost mode
+    const tooLong = await createLocal({ ttl_seconds: 7200 });
+    assert(tooLong.status === 400, 'localhost ttl above MAX returns 400, got ' + tooLong.status);
+    assert(tooLong.body.indexOf('at most 3600') !== -1, 'localhost above-max error names the maximum: ' + tooLong.body);
+    const tooShort = await createLocal({ ttl_seconds: 1 });
+    assert(tooShort.status === 400, 'localhost ttl below MIN returns 400, got ' + tooShort.status);
+    assert(tooShort.body.indexOf('at least 2') !== -1, 'localhost below-min error names the minimum: ' + tooShort.body);
+
+    // Main bridge preview with a valid custom TTL
+    const created = await createLocal({ ttl_seconds: 60 });
     assert(created.status === 201, 'POST localhost preview returns 201, got ' + created.status + ' ' + created.body);
     const data = JSON.parse(created.body);
-    console.log('created: ' + created.body);
     assert(data.mode === 'localhost', 'mode is localhost');
+    assert(data.ttl_seconds === 60, 'localhost ttl_seconds echoed, got ' + data.ttl_seconds);
     assert(data.local_port === 18081, 'local_port echoed');
     assert(data.bridge_token && data.bridge_token.length >= 32, 'bridge_token present');
     assert(data.bridge_command && data.bridge_command.indexOf(data.bridge_token) !== -1, 'bridge_command contains token');
@@ -93,17 +129,23 @@ async function main() {
     await sleep(2600);
     const offline = await request({ host: '127.0.0.1', port: 18080, path: '/hello', method: 'GET', headers: { host: data.subdomain + '.p.meldrixai.xyz', accept: 'application/json' } });
     assert(offline.status === 502, 'bridge offline returns 502, got ' + offline.status + ' ' + offline.body);
+    assert((await del(data.subdomain)).status === 200, 'DELETE main localhost preview returns 200');
 
-    const created2 = await request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview', method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer testkey123' }, body: JSON.stringify({ mode: 'localhost', local_port: 18081, ttl_seconds: 2 }) });
+    // Bridge expiration respects the configured TTL
+    const created2 = await createLocal({ ttl_seconds: 2 });
+    assert(created2.status === 201, 'short-TTL localhost preview returns 201, got ' + created2.status);
     const data2 = JSON.parse(created2.body);
+    assert(data2.ttl_seconds === 2, 'short TTL echoed, got ' + data2.ttl_seconds);
     bridge2 = startBridge(data2.subdomain, data2.bridge_token);
     await sleep(1000);
     const proxied2 = await request({ host: '127.0.0.1', port: 18080, path: '/again', method: 'GET', headers: { host: data2.subdomain + '.p.meldrixai.xyz' } });
     assert(proxied2.status === 200, 'second bridge preview proxies, got ' + proxied2.status);
-    console.log('waiting 2.6s for expiry...');
+    console.log('waiting 2.6s for 2s TTL expiry...');
     await sleep(2600);
     const expired = await request({ host: '127.0.0.1', port: 18080, path: '/again', method: 'GET', headers: { host: data2.subdomain + '.p.meldrixai.xyz', accept: 'application/json' } });
     assert(expired.status === 410 || expired.status === 404, 'expired localhost preview returns 410/404, got ' + expired.status);
+    const pollAfterExpiry = await request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview/' + data2.subdomain + '/bridge/poll', method: 'GET', headers: { 'x-bridge-token': data2.bridge_token } });
+    assert(pollAfterExpiry.status === 404 || pollAfterExpiry.status === 410, 'bridge poll after TTL expiry returns 404/410, got ' + pollAfterExpiry.status);
 
     console.log('\nLOCALHOST BRIDGE SMOKE TEST PASSED');
   } finally {

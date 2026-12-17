@@ -146,7 +146,7 @@ What is implemented:
 - **Rate limits** — sliding 60-second creation window per key (`RATE_LIMIT_PER_MINUTE`), with `429` and `Retry-After`.
 - **Concurrent limits** — per-key (`MAX_CONCURRENT_PER_KEY`) and global (`MAX_TOTAL_PREVIEWS`) caps.
 - **Bridge token handling** — one-time, hashed at rest, constant-time check, `401` on mismatch.
-- **TTL expiration** — previews are swept from memory and stop working at `expires_at`.
+- **TTL expiration** — previews are swept from memory and stop working at `expires_at`. Lifetime comes from `DEFAULT_TTL_SECONDS` (300), `MIN_TTL_SECONDS` (5), and `MAX_TTL_SECONDS` (3600); set `MAX_TTL_SECONDS=86400` for a 24-hour maximum, subject to your resources and provider policies. Out-of-range API values are rejected with `400`, never clamped.
 - **Trusted proxy** — `TRUST_PROXY=true` makes host routing use `X-Forwarded-Host`; enable only behind a proxy you control.
 
 Residual risk: DNS is checked at creation and again per request, but a hostile hostname can still rebind between check and connect (TOCTOU). If you need stronger guarantees, resolve once, connect to the validated IP, and pin TLS SNI/Host to the original hostname. That is a documented next step, not hidden behaviour.
@@ -157,7 +157,7 @@ Residual risk: DNS is checked at creation and again per request, but a hostile h
 
 - **Public URL flow** — browser → wildcard host → tunnel server → reverse proxy → target URL. HTTP methods, bodies, and headers are forwarded; WebSocket upgrades are proxied as raw TCP upgrades.
 - **Localhost flow** — browser → wildcard host → tunnel server → in-memory task queue → outbound bridge client → local app → result posted back. See the [Bridge Guide](BRIDGE.md).
-- **In-memory state** — a `Map` holds previews, rate windows, and bridge queues. No database, no persistence. This is intentional for 5-minute previews.
+- **In-memory state** — a `Map` holds previews, rate windows, and bridge queues. No database, no persistence. This is intentional for short-lived previews; the lifetime is configurable via `DEFAULT_TTL_SECONDS`, `MIN_TTL_SECONDS`, and `MAX_TTL_SECONDS`.
 - **Restart behavior** — restarting the process drops all active previews. Clients get `404`/`410` and must create a new one.
 - **Single-instance limitation** — multiple replicas do not share state. A preview created on replica A is invisible to replica B, and bridge long-polls are tied to one process. Scaling out requires a shared store (for example Redis) plus sticky routing by subdomain.
 - **Hosting provider constraints** — CPU, memory, bandwidth, request duration, concurrent connections, and idle scale-down rules all apply. Check your provider's limits; nothing here guarantees free or unlimited hosting.

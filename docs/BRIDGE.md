@@ -102,7 +102,7 @@ Open `preview_url` from any browser or device. With the demo app, the landing pa
 
 - **Ctrl+C** in the bridge terminal stops it early. Visitors then get `502 Bridge Offline` immediately instead of hanging.
 - **Delete the preview** via `DELETE /api/temp-preview/<subdomain>`; pending bridge requests are failed and the bridge exits on its next poll.
-- **Automatic expiration** — at `expires_at` the preview, token, and bridge connection all end. The bridge notices on its next poll and exits by itself. After expiry the preview URL returns `410 Gone`. Every preview gets a fresh subdomain and token.
+- **Automatic expiration** — at `expires_at` the preview, token, and bridge connection all end. The bridge notices on its next poll and exits by itself. After expiry the preview URL returns `410 Gone`. Every preview gets a fresh subdomain and token. The lifetime is the same configurable TTL used by public mode: `DEFAULT_TTL_SECONDS` (300 by default) when `ttl_seconds` is omitted, otherwise a value within `MIN_TTL_SECONDS`–`MAX_TTL_SECONDS` (5–3600 by default, rejections return `400`).
 
 ## Limits and unsupported features
 

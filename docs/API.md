@@ -23,7 +23,8 @@ Missing or invalid keys return `401`. If neither auth mode is configured (and de
 
 ## Conventions
 
-- **TTL** — `ttl_seconds` is optional. It defaults to `DEFAULT_TTL_SECONDS` (300) and is clamped into `[MIN_TTL_SECONDS, MAX_TTL_SECONDS]` (default 5–300). Values below 1 are rejected with `400`. The response echoes the effective value.
+- **TTL** — `ttl_seconds` is optional. When omitted, the preview lives for `DEFAULT_TTL_SECONDS` (300 by default). When supplied, it must be an integer within `[MIN_TTL_SECONDS, MAX_TTL_SECONDS]` (default 5–3600). Values below 1, non-integers, or values outside that range are rejected with `400` — they are never silently clamped. The response echoes the exact effective value. Both public and localhost modes use the same rules.
+- **Configuring lifetime** — set `DEFAULT_TTL_SECONDS`, `MIN_TTL_SECONDS`, and `MAX_TTL_SECONDS` in `.env`; no source changes are needed. For a 24-hour maximum use `MAX_TTL_SECONDS=86400`, subject to your hosting resources and provider policies. `/health` reports the effective values as `default_ttl_seconds`, `min_ttl_seconds`, and `max_ttl_seconds`.
 - **Subdomains** — generated as `pv-<8 chars>` from an unambiguous alphabet.
 - **Errors** — JSON like `{"error":"..."}`. Rate-limit errors also include `retry_after_seconds` and a `Retry-After` header.
 - **Ownership** — list/get/delete only expose previews created by the same key. Another key's preview looks like `404`.
@@ -358,6 +359,9 @@ Invoke-RestMethod -Method Delete `
   "service": "meldrix-temp-preview",
   "base_domain": "p.example.com",
   "active_previews": 3,
+  "default_ttl_seconds": 300,
+  "min_ttl_seconds": 5,
+  "max_ttl_seconds": 3600,
   "uptime_seconds": 128,
   "timestamp": "2026-12-17T20:40:29.635Z"
 }
@@ -439,7 +443,7 @@ The bundled clients implement this protocol for you: `bridge/bridge.js` and `bri
 
 | Status | Meaning | Typical fix |
 |--------|---------|-------------|
-| `400` | Invalid JSON, missing `target_url`, bad `local_port`/`ttl_seconds`, blocked or unresolvable target | Check the request body and use a public HTTP(S) target |
+| `400` | Invalid JSON, missing `target_url`, bad `local_port`, `ttl_seconds` outside `[MIN_TTL_SECONDS, MAX_TTL_SECONDS]`, blocked or unresolvable target | Check the request body; use a public HTTP(S) target and a TTL within the configured range |
 | `401` | Missing/invalid API key or bridge token | Send the exact key/token; check `auth_mode` in startup logs |
 | `404` | Preview missing or owned by another key | Create a new preview or use the right key |
 | `410` | Preview expired | Create a new preview |

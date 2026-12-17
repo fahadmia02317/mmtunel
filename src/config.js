@@ -17,14 +17,25 @@ const path = require('path');
   }
 })();
 const int = function(v, d) { const n = parseInt(v, 10); return Number.isFinite(n) ? n : d; };
+// TTL values must be explicit positive integers. A malformed value must fail
+// loudly instead of silently producing a preview with an unintended lifetime.
+const ttlInt = function(name, fallback) {
+  const raw = process.env[name];
+  if (raw === undefined || String(raw).trim() === '') return fallback;
+  const s = String(raw).trim();
+  if (!/^\d+$/.test(s)) throw new Error(name + ' must be a positive integer, got: ' + raw);
+  const n = Number(s);
+  if (!Number.isSafeInteger(n) || n < 1) throw new Error(name + ' must be a positive integer, got: ' + raw);
+  return n;
+};
 const bool = function(v, d) { return v == null ? d : ['1','true','yes','on'].includes(String(v).toLowerCase()); };
 const config = {
   port: int(process.env.PORT, 8080),
   host: process.env.HOST || '0.0.0.0',
   baseDomain: (process.env.BASE_DOMAIN || 'p.meldrixai.xyz').toLowerCase().replace(/^\*\./, '').replace(/\.$/, ''),
-  defaultTtlSeconds: int(process.env.DEFAULT_TTL_SECONDS, 300),
-  maxTtlSeconds: int(process.env.MAX_TTL_SECONDS, 300),
-  minTtlSeconds: int(process.env.MIN_TTL_SECONDS, 5),
+  defaultTtlSeconds: ttlInt('DEFAULT_TTL_SECONDS', 300),
+  maxTtlSeconds: ttlInt('MAX_TTL_SECONDS', 3600),
+  minTtlSeconds: ttlInt('MIN_TTL_SECONDS', 5),
   apiKeys: new Set((process.env.API_KEYS || '').split(',').map(function(s){ return s.trim(); }).filter(Boolean)),
   apiKeyValidateUrl: process.env.API_KEY_VALIDATE_URL || '',
   apiKeyValidateTimeoutMs: int(process.env.API_KEY_VALIDATE_TIMEOUT_MS, 3000),
@@ -40,6 +51,10 @@ const config = {
   bridgeRequestTimeoutMs: int(process.env.BRIDGE_REQUEST_TIMEOUT_MS, 30000),
   bridgeMaxBodyBytes: int(process.env.BRIDGE_MAX_BODY_BYTES, 10485760)
 };
-if (config.maxTtlSeconds < config.minTtlSeconds) config.maxTtlSeconds = config.minTtlSeconds;
-if (config.defaultTtlSeconds > config.maxTtlSeconds) config.defaultTtlSeconds = config.maxTtlSeconds;
+if (config.minTtlSeconds > config.maxTtlSeconds) {
+  throw new Error('MIN_TTL_SECONDS (' + config.minTtlSeconds + ') must be <= MAX_TTL_SECONDS (' + config.maxTtlSeconds + ')');
+}
+if (config.defaultTtlSeconds < config.minTtlSeconds || config.defaultTtlSeconds > config.maxTtlSeconds) {
+  throw new Error('DEFAULT_TTL_SECONDS (' + config.defaultTtlSeconds + ') must be between MIN_TTL_SECONDS (' + config.minTtlSeconds + ') and MAX_TTL_SECONDS (' + config.maxTtlSeconds + ')');
+}
 module.exports = config;

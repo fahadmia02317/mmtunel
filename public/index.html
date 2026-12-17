@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Meldrix Temp Preview — Instant 5-Minute Previews, No Download, No Login</title>
-<meta name="description" content="Turn any reachable URL into a live temporary subdomain at p.meldrixai.xyz in one API call. Zero CLI, zero project setup, zero login flow. 300s TTL.">
+<title>Meldrix Temp Preview — Instant Temporary Previews, No Download, No Login</title>
+<meta name="description" content="Turn any reachable URL into a live temporary subdomain at p.meldrixai.xyz in one API call. Zero CLI, zero project setup, zero login flow. Configurable TTL (300s default).">
 <style>
 :root{
   --bg:#090a0d; --surface:#111318; --hover:#161920; --inset:#0c0e12;
@@ -180,16 +180,16 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
 
 <main class="wrap">
   <div class="hero">
-    <span class="pill"><span class="dot"></span> Instant 5-min previews &middot; No download &middot; No login flow</span>
+    <span class="pill"><span class="dot"></span> Instant temporary previews &middot; No download &middot; No login flow</span>
     <h1>Any URL becomes a live<br>temporary subdomain.<br><span class="grad mono">https://&lt;id&gt;.p.meldrixai.xyz</span></h1>
-    <p class="sub">POST a target URL with a Meldrix API key. Get a wildcard subdomain that proxies to it for <strong>300 seconds</strong>. No CLI, no project, no login flow.</p>
+    <p class="sub">POST a target URL with a Meldrix API key. Get a wildcard subdomain that proxies to it for a <strong>configurable lifetime</strong> (300 seconds by default). No CLI, no project, no login flow.</p>
     <div class="hero-cta">
       <a class="btn btn-primary btn-lg" href="/docs">Explore Docs <span aria-hidden="true">&rarr;</span></a>
       <a class="btn btn-ghost btn-lg" href="#tester">Try Live Request</a>
     </div>
     <p class="hero-note">POST /api/temp-preview &middot; Authorization: Bearer &lt;API_KEY&gt; &middot; 201 in milliseconds</p>
     <div class="stats">
-      <div class="stat"><b>300s</b><span>Auto TTL expiry</span></div>
+      <div class="stat"><b>Configurable</b><span>Default TTL 300s</span></div>
       <div class="stat"><b>0</b><span>Downloads required</span></div>
       <div class="stat"><b>0</b><span>Login flows</span></div>
       <div class="stat"><b>1</b><span>API call to preview</span></div>
@@ -251,7 +251,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
   </div>
   <section class="block" id="how">
     <p class="eyebrow">How It Works</p>
-    <h2 class="title">Three steps. Five minutes.</h2>
+    <h2 class="title">Three steps. One link.</h2>
     <p class="lead">One API call creates the route. The service proxies traffic to your target, then deletes the route at expiry. No agent, no project, no login flow.</p>
     <div class="steps">
       <div class="step">
@@ -262,12 +262,12 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
       <div class="step">
         <div class="num">2</div><span class="arrow">&rarr;</span>
         <h3>Get a wildcard subdomain</h3>
-        <p>The service generates a short random slug and returns <code>201</code> with <code>preview_url</code> like <code>https://pv-65gz4d93.p.meldrixai.xyz</code> and an <code>expires_at</code> timestamp 300 seconds out.</p>
+        <p>The service generates a short random slug and returns <code>201</code> with <code>preview_url</code> like <code>https://pv-65gz4d93.p.meldrixai.xyz</code> and an <code>expires_at</code> timestamp based on the configured TTL (300s by default).</p>
       </div>
       <div class="step">
         <div class="num">3</div>
         <h3>Share it, then it vanishes</h3>
-        <p>Anyone opening the link is reverse-proxied to your target, WebSockets included. At 300s the route is deleted and the URL returns <code>410 Gone</code>. Nothing to clean up.</p>
+        <p>Anyone opening the link is reverse-proxied to your target, WebSockets included. At expiry the route is deleted and the URL returns <code>410 Gone</code>. Nothing to clean up.</p>
       </div>
     </div>
   </section>
@@ -287,7 +287,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
       </div>
       <div class="feature">
         <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5"/><path d="M9 2h6"/></svg></div>
-        <div><h3>Automatic 5-minute TTL &amp; cleanup</h3><p>Every preview defaults to <code>ttl_seconds: 300</code> and is hard-capped there. Expiry is tracked to the second; the subdomain is released and traffic stops with <code>410 Gone</code>.</p></div>
+        <div><h3>Configurable TTL &amp; cleanup</h3><p>Every preview uses <code>DEFAULT_TTL_SECONDS</code> (300 by default). Requests may set <code>ttl_seconds</code> between <code>MIN_TTL_SECONDS</code> (5) and <code>MAX_TTL_SECONDS</code> (3600); out-of-range values are rejected with <code>400</code>. Expiry is tracked to the second; the subdomain is released and traffic stops with <code>410 Gone</code>.</p></div>
       </div>
       <div class="feature">
         <div class="ficon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v5c0 4.5-3 8.5-7 10-4-1.5-7-5.5-7-10V6l7-3z"/><path d="m9 12 2 2 4-4"/></svg></div>
@@ -327,7 +327,9 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
           <tr><td>RATE_LIMIT_PER_MINUTE</td><td>30 / key / min</td><td>429 + Retry-After</td></tr>
           <tr><td>MAX_CONCURRENT_PER_KEY</td><td>5 active</td><td>429</td></tr>
           <tr><td>MAX_TOTAL_PREVIEWS</td><td>1000 global</td><td>429</td></tr>
-          <tr><td>MAX_TTL_SECONDS</td><td>300 (hard cap)</td><td>clamped to 300</td></tr>
+          <tr><td>DEFAULT_TTL_SECONDS</td><td>300</td><td>used when omitted</td></tr>
+          <tr><td>MIN_TTL_SECONDS</td><td>5</td><td>400 if below</td></tr>
+          <tr><td>MAX_TTL_SECONDS</td><td>3600</td><td>400 if exceeded</td></tr>
           <tr><td>Invalid API key</td><td>—</td><td>401</td></tr>
           <tr><td>Expired preview</td><td>—</td><td>410 Gone</td></tr>
         </table>
@@ -338,7 +340,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
 
   <div class="cta-band">
     <h2>Your next preview is one request away</h2>
-    <p>No signup flow to finish, no binary to download, no project to create. Send your API key and a target URL — share the link for five minutes.</p>
+    <p>No signup flow to finish, no binary to download, no project to create. Send your API key and a target URL — share the link for its configured lifetime.</p>
     <div class="hero-cta" style="margin-top:0">
       <a class="btn btn-primary btn-lg" href="/docs">Explore Docs <span aria-hidden="true">&rarr;</span></a>
       <a class="btn btn-ghost btn-lg" href="#tester">Try Live Request</a>
@@ -348,7 +350,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
 
 <footer>
   <div class="wrap foot-in">
-    <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.p.meldrixai.xyz</code> &middot; 300s TTL</span>
+    <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.p.meldrixai.xyz</code> &middot; configurable TTL</span>
     <nav>
       <a href="/docs">Docs</a><a href="#how">How It Works</a><a href="#security">Security</a><a href="/health">Health</a><a href="https://meldrix.com">meldrix.com</a>
     </nav>
@@ -391,7 +393,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
     var localPort = parseInt(localPortInput.value, 10) || 3000;
     var url = 'https://p.meldrixai.xyz/api/temp-preview';
     var isLocal = state.mode === 'localhost';
-    var curlBody = isLocal ? '{"mode":"localhost","local_port":' + localPort + ',"ttl_seconds":300}' : '{"target_url":"' + target + '","ttl_seconds":300}';
+    var curlBody = isLocal ? '{"mode":"localhost","local_port":' + localPort + '}' : '{"target_url":"' + target + '"}';
     if (lang === 'powershell') {
       return 'Invoke-RestMethod -Method Post -Uri "' + url + '" `\n' +
         '  -Headers @{ Authorization = "Bearer ' + key + '" } `\n' +
@@ -399,7 +401,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
         '  -Body \'' + curlBody + '\'';
     }
     if (lang === 'javascript') {
-      var jsBody = isLocal ? '{ mode: "localhost", local_port: ' + localPort + ', ttl_seconds: 300 }' : '{ target_url: "' + target + '", ttl_seconds: 300 }';
+      var jsBody = isLocal ? '{ mode: "localhost", local_port: ' + localPort + ' }' : '{ target_url: "' + target + '" }';
       return 'const res = await fetch("' + url + '", {\n' +
         '  method: "POST",\n' +
         '  headers: {\n' +
@@ -409,10 +411,10 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
         '  body: JSON.stringify(' + jsBody + ')\n' +
         '});\n' +
         'const preview = await res.json();\n' +
-        '// preview.preview_url expires in 300 seconds';
+        '// preview.preview_url expires at preview.expires_at (server-configurable TTL)';
     }
     if (lang === 'python') {
-      var pyBody = isLocal ? '{"mode": "localhost", "local_port": ' + localPort + ', "ttl_seconds": 300}' : '{"target_url": "' + target + '", "ttl_seconds": 300}';
+      var pyBody = isLocal ? '{"mode": "localhost", "local_port": ' + localPort + '}' : '{"target_url": "' + target + '"}';
       return 'import requests\n\n' +
         'res = requests.post(\n' +
         '    "' + url + '",\n' +
@@ -421,7 +423,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
         '    timeout=10,\n' +
         ')\n' +
         'preview = res.json()\n' +
-        '# preview["preview_url"] expires in 300 seconds';
+        '# preview["preview_url"] expires at preview["expires_at"] (server-configurable TTL)';
     }
     return 'curl -X POST ' + url + ' \\\n' +
       '  -H "Authorization: Bearer ' + key + '" \\\n' +
@@ -478,6 +480,7 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
     return out;
   }
   function demoResponse(){
+    // Static-hosting demo only. Live responses use the server's configured TTL.
     var sub = randomSubdomain();
     var now = Date.now();
     if (state.mode === 'localhost') {
@@ -548,11 +551,11 @@ footer{margin-top:72px;border-top:1px solid var(--border);padding:28px 0 40px;co
     if (state.mode === 'localhost') {
       var port = parseInt(localPortInput.value, 10);
       if (!Number.isFinite(port) || port < 1 || port > 65535) { testerHint.textContent = 'Enter a valid local port (1-65535).'; localPortInput.focus(); return; }
-      payload = { mode: 'localhost', local_port: port, ttl_seconds: 300 };
+      payload = { mode: 'localhost', local_port: port };
     } else {
       var target = targetInput.value.trim();
       if (!target) { testerHint.textContent = 'Enter a target URL first.'; targetInput.focus(); return; }
-      payload = { target_url: target, ttl_seconds: 300 };
+      payload = { target_url: target };
     }
     sendBtn.disabled = true;
     sendBtn.textContent = 'Sending...';
