@@ -1,5 +1,34 @@
+# Dependencies
 node_modules/
+
+# Local secrets and environment
 .env
+.env.*
+!.env.example
+
+# Logs and runtime artifacts
 *.log
-__pycache__/
 *.pid
+svc.log
+svc.pid
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# Downloaded bridge clients (the tracked sources live in bridge/)
+/bridge.js
+/bridge.py
+
+# Editors and OS
+.DS_Store
+*.swp
+*.swo
+
+# Platform / tooling
+.vercel/
+.next/
+coverage/

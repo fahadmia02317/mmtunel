@@ -1,9 +1,34 @@
+# Version control and CI
 .git
+.gitignore
 .github
+
+# Dependencies and local environment
 node_modules
 .env
+.env.*
+!.env.example
+
+# Logs and runtime artifacts
 *.log
+*.pid
 svc.log
 svc.pid
+
+# Docs and demos not needed in the runtime image
+README.md
+CONTRIBUTING.md
+LICENSE
+docs/
+demo-localhost/
+
+# Generated / downloaded files
 page_index.html
 page_docs.html
+/bridge.js
+/bridge.py
+__pycache__/
+.pytest_cache/
+.vercel/
+.next/
+.DS_Store
