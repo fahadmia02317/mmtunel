@@ -122,7 +122,7 @@ Then create a preview and open its `preview_url`. A `404` usually means the wild
 
 | Backend | Config | Replicas | Notes |
 |---------|--------|----------|-------|
-| SQLite | `STORAGE_BACKEND=sqlite` (default), `SQLITE_PATH=./data/previews.sqlite` | **Single instance only** | File-backed. Mount `data/` as a persistent volume in Docker. Do not share the file across processes. |
+| SQLite | `STORAGE_BACKEND=sqlite` (default), `SQLITE_PATH=./data/previews.sqlite` | **Single instance only** | File-backed. Mount `data/` as a persistent volume in Docker. Do not share the file across processes. Not supported in restricted sandboxes such as Vercel containers (native SIGSEGV). |
 | PostgreSQL | `STORAGE_BACKEND=postgres`, `DATABASE_URL=...` | Multiple replicas supported | Shared preview state. Still use sticky routing by subdomain for localhost bridge sessions. |
 
 Schema migration is idempotent (`CREATE TABLE IF NOT EXISTS` plus a `schema_meta` version row) and runs at startup. Expired records are retained for `EXPIRED_RETENTION_MS` (default 24h) before deletion.
