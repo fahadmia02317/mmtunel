@@ -118,6 +118,15 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
 .foot-in{max-width:1440px;margin:0 auto;display:flex;gap:20px;flex-wrap:wrap;align-items:center}
 .foot-in nav{display:flex;gap:20px;margin-left:auto;flex-wrap:wrap}
 .foot-in a:hover{color:var(--text)}
+/* Deployment documentation */
+.arch.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.steps{list-style:none;margin:16px 0 22px;padding:0;counter-reset:step}
+.steps li{position:relative;padding:9px 0 9px 36px;border-bottom:1px solid var(--line-soft);color:var(--muted);font-size:14px;line-height:1.65}
+.steps li:last-child{border-bottom:none}
+.steps li::before{counter-increment:step;content:counter(step);position:absolute;left:0;top:10px;width:23px;height:23px;border:1px solid var(--line);border-radius:5px;display:grid;place-items:center;font-family:var(--mono);font-size:10.5px;color:var(--accent2);background:var(--surface)}
+.steps li b{color:var(--text)}
+.callout.info{border-left-color:var(--blue)}
+main.doc h2.deploy-title{margin-top:56px;border-top:1px solid var(--line);padding-top:26px}
 @media (max-width:1180px){
   .docs-layout{grid-template-columns:230px minmax(0,1fr)}
   aside.panel{grid-column:1 / -1;position:static;display:grid;grid-template-columns:1fr 1fr;align-items:start}
@@ -175,6 +184,14 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     <a href="#bridge-result" data-spy="bridge-result" data-endpoint="bridgeResult"><span class="mini-badge mb-post">POST</span><span class="path">/bridge/result</span></a>
     <a href="#health" data-spy="health" data-endpoint="health"><span class="mini-badge mb-get">GET</span><span class="path">/health</span></a>
     <a href="#status" data-spy="status"><span class="mini-badge mb-get">GET</span><span class="path">/status</span></a>
+    <h4>Deployment</h4>
+    <a href="#deployment" data-spy="deployment">Self-hosting overview</a>
+    <a href="#docker" data-spy="docker">Docker</a>
+    <a href="#vps" data-spy="vps">VPS &amp; systemd</a>
+    <a href="#dns-tls" data-spy="dns-tls">Domain, DNS &amp; TLS</a>
+    <a href="#storage" data-spy="storage">Storage backends</a>
+    <a href="#vercel" data-spy="vercel">Deploy to Vercel</a>
+    <a href="#vercel-limits" data-spy="vercel-limits">Vercel limitations</a>
     <h4>Reference</h4>
     <a href="#status-codes" data-spy="status-codes">Status &amp; Error Codes</a>
     <a href="#response-schema" data-spy="response-schema">Response Schema</a>
@@ -453,6 +470,125 @@ python3 bridge.py --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRID
       <tr><td><span class="status-code sc-warn">501</span></td><td>WebSocket in localhost mode</td><td>Use public URL mode for WebSockets.</td></tr>
     </table>
     <div class="callout warn"><b>Expired vs missing:</b> a preview that existed and timed out returns <code class="inline">410 Gone</code> on the preview URL itself. A slug that never existed returns <code class="inline">404</code>. Both mean the link is dead — create a fresh preview.</div>
+    <h2 id="deployment" class="deploy-title">Self-hosting overview</h2>
+    <p>Meldrix Temp Preview is a single Node.js process. It speaks plain HTTP; TLS is terminated in front of it. You own the domain, the API keys, the storage and the limits. There is no mandatory account, dashboard or subscription.</p>
+    <div class="arch two">
+      <div class="node"><b>Local / PC</b><span>npm install · npm start</span></div>
+      <div class="node"><b>Docker / VPS</b><span>persistent volume · TLS proxy</span></div>
+    </div>
+    <ol class="steps">
+      <li><b>Install dependencies.</b> Run <code class="inline">npm install</code> once. Node.js 18.17+ is required.</li>
+      <li><b>Create <code class="inline">.env</code>.</b> Copy <code class="inline">.env.example</code> and set <code class="inline">API_KEYS</code>, <code class="inline">BASE_DOMAIN</code> and your limits. Never commit <code class="inline">.env</code>.</li>
+      <li><b>Start the service.</b> <code class="inline">npm start</code> listens on port 8080 by default.</li>
+      <li><b>Point DNS and terminate TLS.</b> Add an A/CNAME record and a wildcard record for <code class="inline">*.&lt;BASE_DOMAIN&gt;</code>, then put nginx, Cloudflare or another TLS terminator in front.</li>
+      <li><b>Create a preview.</b> Call <code class="inline">POST /api/temp-preview</code> with your key and a reachable target URL.</li>
+    </ol>
+    <pre class="code" data-highlight>git clone https://github.com/fahadmia02317/mmtunel.git
+cd mmtunel
+npm install
+cp .env.example .env
+# edit .env, then:
+npm start</pre>
+    <div class="callout info"><b>Long-running previews:</b> set <code class="inline">MAX_TTL_SECONDS=0</code> to allow unlimited previews. Unlimited means no automatic expiry — not guaranteed uptime. Availability still depends on your host, network, DNS and TLS.</div>
+
+    <h3 id="docker">Docker</h3>
+    <p>The Dockerfile uses a two-stage build on <code class="inline">node:20-bookworm-slim</code>. The builder stage installs Python and C++ build tools so <code class="inline">better-sqlite3</code> can compile when no prebuilt binary exists; the runtime stage copies only the compiled modules. The container runs as the non-root <code class="inline">node</code> user and declares <code class="inline">/app/data</code> as a volume.</p>
+    <pre class="code" data-highlight>docker build -t meldrix-tunnel .
+docker run --env-file .env -p 8080:8080 -v tunnel-data:/app/data meldrix-tunnel</pre>
+    <p>With Docker Compose:</p>
+    <pre class="code" data-highlight>services:
+  tunnel:
+    build: .
+    env_file: .env
+    ports: ["8080:8080"]
+    volumes: ["tunnel-data:/app/data"]
+    restart: unless-stopped
+volumes:
+  tunnel-data:</pre>
+    <p>Verify with <code class="inline">curl http://127.0.0.1:8080/health</code> and <code class="inline">curl -I http://127.0.0.1:8080/status</code>.</p>
+
+    <h3 id="vps">VPS &amp; systemd</h3>
+    <p>On a VPS, run the service directly or in Docker and keep it alive with a process manager. Keep <code class="inline">data/</code> on persistent disk so previews survive restarts.</p>
+    <pre class="code" data-highlight>[Unit]
+Description=Meldrix Tunnel
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=mmtunel
+ExecStart=/usr/bin/node src/server.js
+Restart=always
+EnvironmentFile=.env
+
+[Install]
+WantedBy=multi-user.target</pre>
+    <p>Enable with <code class="inline">systemctl enable --now meldrix-tunnel</code>. Put nginx or Caddy in front for HTTPS.</p>
+
+    <h3 id="dns-tls">Domain, DNS &amp; TLS</h3>
+    <p>Set <code class="inline">BASE_DOMAIN</code> to your own apex, for example <code class="inline">p.example.com</code>. Preview URLs become <code class="inline">https://pv-&lt;random&gt;.p.example.com</code>.</p>
+    <table class="ref">
+      <tr><th>Type</th><th>Name</th><th>Content</th><th>Purpose</th></tr>
+      <tr><td>A / AAAA</td><td><code>p</code></td><td>your server IP</td><td>API and landing host</td></tr>
+      <tr><td>A / AAAA</td><td><code>*.p</code></td><td>your server IP</td><td>All preview subdomains</td></tr>
+    </table>
+    <p>You need a certificate covering <code class="inline">*.p.example.com</code> plus <code class="inline">p.example.com</code>. With Cloudflare, use an Advanced Certificate Manager wildcard cert or a Tunnel hostname route. With nginx, use a wildcard cert from your CA. The Node service itself never terminates TLS.</p>
+    <div class="callout warn"><b>Behind a proxy?</b> Set <code class="inline">TRUST_PROXY=true</code> only when the proxy sets <code class="inline">X-Forwarded-Host</code> to the original preview hostname. Forward WebSocket upgrade headers if you need public-mode WebSockets.</div>
+
+    <h3 id="storage">Storage backends</h3>
+    <p>Preview records are persisted. On startup, active previews are restored; already-expired records are restored as expired (<code class="inline">410 Gone</code>), not active.</p>
+    <table class="ref">
+      <tr><th>Backend</th><th>Config</th><th>Replicas</th><th>Notes</th></tr>
+      <tr><td>SQLite</td><td><code>STORAGE_BACKEND=sqlite</code><br><code>SQLITE_PATH=./data/previews.sqlite</code></td><td><b>Single instance only</b></td><td>Default. File-backed. Mount <code class="inline">data/</code> as a volume. Not supported in Vercel's sandbox.</td></tr>
+      <tr><td>PostgreSQL</td><td><code>STORAGE_BACKEND=postgres</code><br><code>DATABASE_URL=...</code></td><td>Multiple replicas</td><td>Shared preview state. Bridge queues and rate windows remain process-local — use sticky routing by subdomain.</td></tr>
+    </table>
+    <p>Migration is idempotent (<code class="inline">CREATE TABLE IF NOT EXISTS</code> plus a <code class="inline">schema_meta</code> version row) and runs at startup. Expired records are kept for <code class="inline">EXPIRED_RETENTION_MS</code> (default 24h) before deletion.</p>
+
+    <h2 id="vercel" class="deploy-title">Deploy to Vercel</h2>
+    <p>Vercel can build the root Dockerfile as a container. The container runtime is in beta on all plans, including Hobby. Read the limitations below before relying on it.</p>
+    <table class="ref">
+      <tr><th>Feature</th><th>On Vercel containers</th></tr>
+      <tr><td>Landing, docs, <code>/health</code></td><td>Works</td></tr>
+      <tr><td>API create/list/get/delete</td><td>Works on a single warm instance</td></tr>
+      <tr><td>TLS</td><td>Terminated at the Vercel edge</td></tr>
+      <tr><td>SQLite</td><td><b>Not supported</b> — native SIGSEGV + ephemeral filesystem</td></tr>
+      <tr><td>WebSocket upgrades</td><td>Not verified — use a VPS if required</td></tr>
+      <tr><td>Localhost bridge</td><td>Best-effort — long-polls are process-local</td></tr>
+    </table>
+    <ol class="steps">
+      <li><b>Fork or clone</b> <code class="inline">github.com/fahadmia02317/mmtunel</code>.</li>
+      <li><b>Import into Vercel</b> via Add New → Project. Do not set a framework preset manually.</li>
+      <li><b>Force the container preset</b> if needed: <code class="inline">vercel project update --framework container --yes</code>.</li>
+      <li><b>Set environment variables</b> (see table below) and deploy.</li>
+      <li><b>Add domains</b> <code class="inline">p.example.com</code> and <code class="inline">*.p.example.com</code>. A wildcard does not cover its apex — add both.</li>
+      <li><b>Configure DNS</b> with the CNAME target Vercel shows, plus <code class="inline">_acme-challenge</code> NS records if you keep external DNS.</li>
+      <li><b>Verify</b> <code class="inline">curl https://p.example.com/health</code> and create a preview through the API.</li>
+    </ol>
+    <table class="ref">
+      <tr><th>Variable</th><th>Value</th><th>Why</th></tr>
+      <tr><td><code>PORT</code></td><td><code>80</code></td><td>Vercel routes HTTP to port 80</td></tr>
+      <tr><td><code>BASE_DOMAIN</code></td><td><code>p.example.com</code></td><td>Your preview apex</td></tr>
+      <tr><td><code>API_KEYS</code></td><td>long random key</td><td>Authentication</td></tr>
+      <tr><td><code>STORAGE_BACKEND</code></td><td><code>postgres</code></td><td><b>Required on Vercel</b></td></tr>
+      <tr><td><code>DATABASE_URL</code></td><td>your Postgres URL</td><td>Shared persistent state</td></tr>
+      <tr><td><code>TRUST_PROXY</code></td><td><code>false</code> initially</td><td>Set true only if host routing fails</td></tr>
+    </table>
+    <div class="callout warn"><b>Hobby limits:</b> free tier, non-commercial use, finite included usage (bandwidth, CPU, invocations). Domain costs are separate. Nothing here guarantees free hosting forever.</div>
+
+    <h3 id="vercel-limits">Vercel limitations</h3>
+    <ul>
+      <li><b>Scale-to-zero:</b> idle instances stop after 5 minutes in production (30s in preview). PostgreSQL keeps preview records, but bridge sessions do not survive.</li>
+      <li><b>No SQLite:</b> the native addon can crash with SIGSEGV in the sandbox. In postgres mode the SQLite module is never loaded.</li>
+      <li><b>Bridge mode:</b> best-effort only — task queues live in one process. Use a VPS or a single Docker container for reliable bridging.</li>
+      <li><b>WebSockets:</b> raw HTTP Upgrade passthrough is not guaranteed by Vercel's container docs.</li>
+      <li><b>Recommendation:</b> use Vercel to try the project and host low-volume public-mode previews; use a VPS/Docker host for always-on state, WebSockets and bridge mode.</li>
+    </ul>
+    <table class="ref">
+      <tr><th>Symptom</th><th>Check</th></tr>
+      <tr><td><code>500 FUNCTION_INVOCATION_FAILED</code> / SIGSEGV</td><td><code>STORAGE_BACKEND=sqlite</code> — switch to <code>postgres</code> and set <code>DATABASE_URL</code></td></tr>
+      <tr><td>404 on every path</td><td><code>PORT</code> must be <code>80</code></td></tr>
+      <tr><td>Preview URLs return Vercel 404</td><td>Wildcard domain not added or DNS wrong</td></tr>
+      <tr><td><code>401</code> on create</td><td><code>API_KEYS</code> missing for the Production environment</td></tr>
+    </table>
   </main>
   <aside class="panel">
     <div class="endpoint-pick" id="endpointPick">
@@ -688,7 +824,7 @@ python3 bridge.py --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRID
       .replace(/__MAX_TTL__/g, String(MAX_TTL));
     pre.innerHTML = highlight(text);
   });
-  var spyIds = ['overview','architecture','authentication','ttl','security-limits','create','list','get-one','delete','bridge-poll','bridge-result','health','status','response-schema','status-codes'];
+  var spyIds = ['overview','architecture','authentication','ttl','localhost-bridge','security-limits','create','list','get-one','delete','bridge-poll','bridge-result','health','status','deployment','docker','vps','dns-tls','storage','vercel','vercel-limits','response-schema','status-codes'];
   var spyLinks = document.querySelectorAll('[data-spy]');
   function setActive(id){
     spyLinks.forEach(function(a){ a.classList.toggle('active', a.getAttribute('data-spy') === id); });

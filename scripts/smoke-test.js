@@ -154,7 +154,7 @@ async function main() {
     // Docs page: dynamic domain/TTL, all endpoints, honest example labelling
     const docs = await request({ host: '127.0.0.1', port: 18080, path: '/docs', method: 'GET' });
     assert(docs.status === 200, 'GET /docs 200, got ' + docs.status);
-    for (const id of ['overview','architecture','authentication','ttl','localhost-bridge','security-limits','create','list','get-one','delete','bridge-poll','bridge-result','health','status','response-schema','status-codes']) {
+    for (const id of ['overview','architecture','authentication','ttl','localhost-bridge','security-limits','create','list','get-one','delete','bridge-poll','bridge-result','health','status','deployment','docker','vps','dns-tls','storage','vercel','vercel-limits','response-schema','status-codes']) {
       assert(docs.body.indexOf('id="' + id + '"') !== -1, 'docs has section #' + id);
     }
     for (const ep of ['/api/temp-preview','/api/temp-previews','/bridge/poll','/bridge/result','/health','/status']) {
@@ -165,6 +165,8 @@ async function main() {
     assert(docs.body.indexOf('Known limitation') !== -1, 'docs states DNS rebinding residual risk');
     assert(docs.body.indexOf('X-Meldrix-API-Key') !== -1, 'docs lists all three auth headers');
     assert(docs.body.indexOf('"served_by_api":true') !== -1, 'docs receives live config injection');
+    assert(docs.body.indexOf('Deploy to Vercel') !== -1 && docs.body.indexOf('Self-hosting overview') !== -1, 'docs includes deployment and Vercel guides');
+    assert(docs.body.indexOf('STORAGE_BACKEND') !== -1 && docs.body.indexOf('DATABASE_URL') !== -1, 'docs covers storage configuration');
 
     // Config injection uses the configured BASE_DOMAIN, not a hardcoded one
     const customSvc = spawnService(baseEnv({ PORT: '18087', BASE_DOMAIN: 'preview.example.com' }));
