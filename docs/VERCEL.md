@@ -51,7 +51,7 @@ If Vercel reports a different framework or ignores the Dockerfile, force the con
 vercel project update --framework container --yes
 ```
 
-Alternatively add a `vercel.json` containing `{ "framework": "container" }` to your fork. No Dockerfile changes are required: the image already runs `node src/server.js` as a non-root user and exposes port 8080.
+Alternatively add a `vercel.json` containing `{ "framework": "container" }` to your fork. The Dockerfile is a two-stage build: the builder stage installs Python and C++ build tools so `better-sqlite3` can compile when no prebuilt binary is available, and the runtime stage copies only the compiled `node_modules`. The image runs `node src/server.js` as a non-root user and exposes port 8080.
 
 **Port:** Vercel routes HTTP to port **80** by default. This app reads `PORT` from the environment (default 8080), so set `PORT=80` in Vercel environment variables — do not change the Dockerfile. The `EXPOSE 8080` line is informational only.
 

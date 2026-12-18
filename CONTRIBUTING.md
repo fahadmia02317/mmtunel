@@ -23,7 +23,7 @@ cp .env.example .env
 npm start
 ```
 
-Run `npm install` once — the service uses `better-sqlite3` and `pg`; both bridge clients still use only their language's standard libraries. Node.js 18.17+ is required.
+Run `npm install` once — the service uses `better-sqlite3` and `pg`; both bridge clients still use only their language's standard libraries. Node.js 18.17+ is required. If no prebuilt `better-sqlite3` binary is available for your platform, `node-gyp` needs Python 3, `make` and a C++ compiler; the Docker build installs these in a builder stage automatically.
 
 ## Before opening a pull request
 

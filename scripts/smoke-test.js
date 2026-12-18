@@ -32,7 +32,7 @@ function assert(cond, msg) {
 function baseEnv(overrides) {
   return Object.assign({}, process.env, {
     PORT: '18080', HOST: '127.0.0.1', BASE_DOMAIN: 'p.example.com',
-    API_KEYS: 'testkey123', ALLOW_PRIVATE_TARGETS: 'true',
+    API_KEYS: 'testkey123', ALLOW_PRIVATE_TARGETS: 'true', SQLITE_PATH: process.env.TEST_SQLITE_PATH || './data/test-previews.sqlite',
     DEFAULT_TTL_SECONDS: '300', MIN_TTL_SECONDS: '2', MAX_TTL_SECONDS: '3600',
     RATE_LIMIT_PER_MINUTE: '30', MAX_CONCURRENT_PER_KEY: '5'
   }, overrides || {});

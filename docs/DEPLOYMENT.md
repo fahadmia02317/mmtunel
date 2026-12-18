@@ -18,7 +18,7 @@ For local testing only, `ALLOW_PRIVATE_TARGETS=true` lets you target `127.0.0.1`
 
 ## Docker
 
-The included `Dockerfile` uses `node:20-bookworm-slim`, installs production dependencies with `npm ci --omit=dev`, copies `src/`, `public/`, `bridge/`, and `scripts/`, runs as the non-root `node` user, exposes port 8080, declares `/app/data` as a volume, and has a `/health` healthcheck.
+The included `Dockerfile` uses a two-stage build on `node:20-bookworm-slim`. The builder stage installs `python3`, `make` and `g++` so `better-sqlite3` can compile from source when no prebuilt binary is available, then runs `npm ci --omit=dev`. The runtime stage copies only `node_modules` and the app files, runs as the non-root `node` user, exposes port 8080, declares `/app/data` as a volume, and has a `/health` healthcheck. Build tools are not present in the final image.
 
 ```bash
 docker build -t meldrix-tunnel .
