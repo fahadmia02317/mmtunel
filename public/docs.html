@@ -142,7 +142,9 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     </a>
     <nav class="nav-links">
       <a href="/docs" class="active">Docs</a>
+      <a href="/#tester">API Playground</a>
       <a href="/status">Status</a>
+      <a href="https://github.com/fahadmia02317/mmtunel" target="_blank" rel="noopener">GitHub</a>
       <a href="/#how">How It Works</a>
       <a href="/#security">Security</a>
       <a href="/#features">Features</a>
@@ -166,8 +168,11 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     <a href="#security-limits" data-spy="security-limits">SSRF &amp; Rate Limits</a>
     <h4>API Reference</h4>
     <a href="#create" data-spy="create" data-endpoint="create"><span class="mini-badge mb-post">POST</span><span class="path">/api/temp-preview</span></a>
+    <a href="#list" data-spy="list" data-endpoint="list"><span class="mini-badge mb-get">GET</span><span class="path">/api/temp-previews</span></a>
     <a href="#get-one" data-spy="get-one" data-endpoint="get"><span class="mini-badge mb-get">GET</span><span class="path">/api/temp-preview/{id}</span></a>
     <a href="#delete" data-spy="delete" data-endpoint="delete"><span class="mini-badge mb-delete">DELETE</span><span class="path">/api/temp-preview/{id}</span></a>
+    <a href="#bridge-poll" data-spy="bridge-poll" data-endpoint="bridgePoll"><span class="mini-badge mb-get">GET</span><span class="path">/bridge/poll</span></a>
+    <a href="#bridge-result" data-spy="bridge-result" data-endpoint="bridgeResult"><span class="mini-badge mb-post">POST</span><span class="path">/bridge/result</span></a>
     <a href="#health" data-spy="health" data-endpoint="health"><span class="mini-badge mb-get">GET</span><span class="path">/health</span></a>
     <a href="#status" data-spy="status"><span class="mini-badge mb-get">GET</span><span class="path">/status</span></a>
     <h4>Reference</h4>
@@ -176,10 +181,10 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
   </aside>
   <main class="doc">
     <h1 id="overview">Temp Preview API</h1>
-    <p class="doc-lead">Instant temporary previews on auto-generated subdomains. Send an API key and a reachable target URL, get back a live <code class="inline">https://&lt;id&gt;.p.meldrixai.xyz</code> link. No project creation, no browser login flow, no CLI or binary download.</p>
+    <p class="doc-lead">Instant temporary previews on auto-generated subdomains. Send an API key and a reachable target URL, get back a live <code class="inline">https://&lt;id&gt;.<span id="dynDomainLead">p.meldrixai.xyz</span></code> link. No project creation, no browser login flow, no CLI or binary download.</p>
     <div class="base-url">
       <span class="lbl">BASE URL</span>
-      <code>https://p.meldrixai.xyz</code>
+      <code id="baseUrlCode">https://p.meldrixai.xyz</code>
       <button class="copy-btn" type="button" data-copy="https://p.meldrixai.xyz">Copy</button>
     </div>
     <p>Every preview is a reverse-proxied wildcard subdomain with a configurable lifetime (300 seconds by default). When the TTL ends the route is deleted automatically and the URL returns <code class="inline">410 Gone</code>. The service is standalone: it has its own port, env config and lifecycle, separate from Meldrix project creation and login flows.</p>
@@ -188,13 +193,13 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     <p>Traditional tunnel tools ask every user to install a local agent that dials out to a relay. Temp Preview removes that step entirely. Meldrix backend code makes one HTTPS call, and the preview service proxies public traffic to an already-reachable target URL — a Vercel preview, a staging deployment, a Cloudflare Tunnel hostname, or any public http/https endpoint.</p>
     <div class="arch">
       <div class="node"><b>Meldrix Backend</b><span>POST + API key</span></div>
-      <div class="node hl"><b>Temp Preview Service</b><span>*.p.meldrixai.xyz</span></div>
+      <div class="node hl"><b>Temp Preview Service</b><span id="dynArchDomain">*.p.meldrixai.xyz</span></div>
       <div class="node"><b>Your Target URL</b><span>public http/https</span></div>
     </div>
     <ul>
       <li><strong>No client on the user side.</strong> Nothing to download, install, or keep running.</li>
       <li><strong>No interactive login.</strong> Requests authenticate with an API key header, suitable for server-to-server calls.</li>
-      <li><strong>Wildcard routing.</strong> Each preview gets a unique <code class="inline">pv-&lt;random&gt;</code> subdomain under <code class="inline">p.meldrixai.xyz</code>.</li>
+      <li><strong>Wildcard routing.</strong> Each preview gets a unique <code class="inline">pv-&lt;random&gt;</code> subdomain under <code class="inline"><span id="dynWildcardDomain">p.meldrixai.xyz</span></code>.</li>
       <li><strong>HTTP + WebSocket proxying.</strong> Paths, queries, bodies and upgrade requests are forwarded to the target.</li>
     </ul>
     <div class="callout"><b>Important:</b> because there is no local client, the target URL must be reachable from the preview service over the public internet. A laptop <code class="inline">localhost</code> target is blocked by the SSRF guardrails described below.</div>
@@ -205,15 +210,16 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
       <tr><th>Header</th><th>Value</th><th>Required</th></tr>
       <tr><td>Authorization</td><td><code>Bearer &lt;API_KEY&gt;</code></td><td>Yes, or X-API-Key</td></tr>
       <tr><td>X-API-Key</td><td><code>&lt;API_KEY&gt;</code></td><td>Alternative to Authorization</td></tr>
+      <tr><td>X-Meldrix-API-Key</td><td><code>&lt;API_KEY&gt;</code></td><td>Alternative to Authorization</td></tr>
       <tr><td>Content-Type</td><td><code>application/json</code></td><td>Yes, on POST</td></tr>
     </table>
     <p>Keys are validated either against a local key store (<code class="inline">API_KEYS</code>) or by calling a Meldrix validation endpoint (<code class="inline">API_KEY_VALIDATE_URL</code>) configured on the service. Missing or invalid keys return <code class="inline">401</code>. Keys are hashed internally and never stored on preview records. Never expose a privileged key in browser code — call this API from the Meldrix backend.</p>
 
     <h2 id="ttl">TTL &amp; Expiry</h2>
-    <p>Previews live for <strong>300 seconds (5 minutes)</strong> by default on Meldrix. Self-hosted installations can change this with <code class="inline">DEFAULT_TTL_SECONDS</code>, <code class="inline">MIN_TTL_SECONDS</code> and <code class="inline">MAX_TTL_SECONDS</code> in <code class="inline">.env</code> — no source changes needed. The TTL is tracked as an exact expiration timestamp (<code class="inline">now + ttl_seconds</code>) returned as <code class="inline">expires_at</code>.</p>
+    <p>Previews live for <strong><span id="ttlDefaultHuman">300 seconds</span></strong> by default on this deployment. Self-hosted installations set <code class="inline">DEFAULT_TTL_SECONDS</code>, <code class="inline">MIN_TTL_SECONDS</code> and <code class="inline">MAX_TTL_SECONDS</code> in <code class="inline">.env</code> — no source changes needed. The effective values here are <span id="ttlDefault">300</span> / <span id="ttlMin">5</span> / <span id="ttlMax">3600</span> seconds (default / minimum / maximum). The TTL is tracked as an exact expiration timestamp (<code class="inline">now + ttl_seconds</code>) returned as <code class="inline">expires_at</code>.</p>
     <ul>
-      <li>Omitting <code class="inline">ttl_seconds</code> uses <code class="inline">DEFAULT_TTL_SECONDS</code> (300 by default).</li>
-      <li>Values outside <code class="inline">MIN_TTL_SECONDS</code>–<code class="inline">MAX_TTL_SECONDS</code> (5–3600 by default) are <strong>rejected with 400</strong>; no preview is created with an unintended lifetime. Set <code class="inline">MAX_TTL_SECONDS=86400</code> for a 24-hour maximum, subject to your hosting resources.</li>
+      <li>Omitting <code class="inline">ttl_seconds</code> uses <code class="inline">DEFAULT_TTL_SECONDS</code> (<span id="ttlDefaultB">300</span> seconds on this deployment).</li>
+      <li>Values outside <code class="inline">MIN_TTL_SECONDS</code>–<code class="inline">MAX_TTL_SECONDS</code> (<span id="ttlMinB">5</span>–<span id="ttlMaxB">3600</span> seconds here) are <strong>rejected with 400</strong>; no preview is created with an unintended lifetime. Operators may raise <code class="inline">MAX_TTL_SECONDS</code> in <code class="inline">.env</code>, subject to their hosting resources and provider policies.</li>
       <li>A background sweeper plus a lazy check on each request delete expired routes immediately.</li>
       <li>After expiry the subdomain returns <code class="inline">410 Gone</code>; a never-existing subdomain returns <code class="inline">404</code>.</li>
       <li>Use <code class="inline">DELETE /api/temp-preview/{id}</code> to end a preview early and free its slot.</li>
@@ -235,7 +241,7 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     <pre class="code" data-highlight>curl http://localhost:3000/health
 curl http://localhost:3000/api/info</pre>
     <h3>Step 2 — Create a localhost preview via the API</h3>
-    <pre class="code" data-highlight>curl -X POST https://p.meldrixai.xyz/api/temp-preview \
+    <pre class="code" data-highlight>curl -X POST https://__DOMAIN__/api/temp-preview \
   -H "Authorization: Bearer YOUR_MELDRIX_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"mode":"localhost","local_port":3000,"ttl_seconds":300}'</pre>
@@ -248,7 +254,7 @@ curl http://localhost:3000/api/info</pre>
     </table>
     <p>Success returns <code class="inline">201 Created</code>. Save the whole response — you need <code class="inline">bridge_token</code> in the next step:</p>
     <pre class="code" data-highlight>{
-  "preview_url": "https://pv-65gz4d93.p.meldrixai.xyz",
+  "preview_url": "https://pv-65gz4d93.__DOMAIN__",
   "subdomain": "pv-65gz4d93",
   "target_url": "http://127.0.0.1:3000",
   "mode": "localhost",
@@ -256,20 +262,20 @@ curl http://localhost:3000/api/info</pre>
   "expires_at": "2026-12-13T18:43:29.635Z",
   "ttl_seconds": 300,
   "bridge_token": "YOUR_BRIDGE_TOKEN",
-  "bridge_command": "curl -fsSL https://p.meldrixai.xyz/bridge.js -o bridge.js && node bridge.js --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR_BRIDGE_TOKEN --port 3000"
+  "bridge_command": "curl -fsSL https://__DOMAIN__/bridge.js -o bridge.js && node bridge.js --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRIDGE_TOKEN --port 3000"
 }</pre>
     <h3>Step 3 — Run the bridge on your machine</h3>
     <p>Run the <code class="inline">bridge_command</code> from the response. It downloads the single bridge file and starts it with your preview id and token already filled in:</p>
-    <pre class="code" data-highlight>curl -fsSL https://p.meldrixai.xyz/bridge.js -o bridge.js
-node bridge.js --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR_BRIDGE_TOKEN --port 3000</pre>
+    <pre class="code" data-highlight>curl -fsSL https://__DOMAIN__/bridge.js -o bridge.js
+node bridge.js --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRIDGE_TOKEN --port 3000</pre>
     <p>No Node.js? The Python bridge speaks the identical protocol:</p>
-    <pre class="code" data-highlight>curl -fsSL https://p.meldrixai.xyz/bridge.py -o bridge.py
-python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR_BRIDGE_TOKEN --port 3000</pre>
+    <pre class="code" data-highlight>curl -fsSL https://__DOMAIN__/bridge.py -o bridge.py
+python3 bridge.py --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRIDGE_TOKEN --port 3000</pre>
     <p>Expected output — keep this terminal open while the preview is live:</p>
     <pre class="code" data-highlight>Meldrix localhost bridge connected
   preview id : pv-65gz4d93
   forwarding : http://127.0.0.1:3000  ->  preview subdomain (expires with the preview)
-  server     : https://p.meldrixai.xyz</pre>
+  server     : https://__DOMAIN__</pre>
     <h3>Step 4 — Open the preview URL</h3>
     <p>Open <code class="inline">preview_url</code> from any browser or device. Each visitor request travels from the browser to the preview service, over the bridge connection to your machine, then to your local app — and the response returns the same way. With the demo app, the landing page heading reads <code class="inline">Hello from localhost:3000</code> and <code class="inline">GET /api/info</code> on the preview URL returns JSON with <code class="inline">"servedFrom": "localhost:3000"</code> and <code class="inline">"viaBridge": true</code>, which proves the response was generated on your machine.</p>
     <h3>Step 5 — Stop or let it expire</h3>
@@ -306,15 +312,16 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
       <li><strong>Scheme rules:</strong> only <code class="inline">http</code>/<code class="inline">https</code>, no embedded credentials, never pointing back at the preview domain</li>
     </ul>
     <p>Hostnames are DNS-resolved at creation and every resolved address is checked. The check repeats before each proxied request and WebSocket upgrade.</p>
+    <div class="callout warn"><b>Known limitation:</b> DNS is checked at creation and again per request, but a hostile hostname can still rebind between check and connect (TOCTOU). If you need stronger guarantees, resolve once and pin the validated address.</div>
     <h3>Rate limits and caps</h3>
     <table class="ref">
       <tr><th>Setting</th><th>Default</th><th>Effect</th></tr>
       <tr><td>RATE_LIMIT_PER_MINUTE</td><td>30 per API key</td><td>429 with Retry-After</td></tr>
       <tr><td>MAX_CONCURRENT_PER_KEY</td><td>5 active previews</td><td>429 until a slot frees</td></tr>
       <tr><td>MAX_TOTAL_PREVIEWS</td><td>1000 global</td><td>429 service-wide</td></tr>
-      <tr><td>DEFAULT_TTL_SECONDS</td><td>300</td><td>Used when ttl_seconds omitted</td></tr>
-      <tr><td>MIN_TTL_SECONDS</td><td>5</td><td>400 if below</td></tr>
-      <tr><td>MAX_TTL_SECONDS</td><td>3600</td><td>400 if exceeded</td></tr>
+      <tr><td>DEFAULT_TTL_SECONDS</td><td><span id="ttlDefaultC">300</span></td><td>Used when ttl_seconds omitted</td></tr>
+      <tr><td>MIN_TTL_SECONDS</td><td><span id="ttlMinC">5</span></td><td>400 if below</td></tr>
+      <tr><td>MAX_TTL_SECONDS</td><td><span id="ttlMaxC">3600</span></td><td>400 if exceeded</td></tr>
     </table>
 
     <div class="method-row" id="create">
@@ -336,7 +343,20 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     </table>
     <pre class="code" data-highlight>{ "target_url": "https://example.com", "ttl_seconds": 300 }</pre>
     <h3>Response</h3>
-    <p><code class="inline">201 Created</code> — see the <a href="#response-schema" style="color:#a5b4fc;text-decoration:underline">response schema</a> below. Errors: <code class="inline">400</code> invalid/blocked target, <code class="inline">401</code> bad key, <code class="inline">429</code> rate or concurrency limit.</p>
+    <p><code class="inline">201 Created</code> — see the <a href="#response-schema" style="color:#a5b4fc;text-decoration:underline">response schema</a> below. Errors: <code class="inline">400</code> invalid/blocked target or TTL, <code class="inline">401</code> bad key, <code class="inline">413</code> body too large, <code class="inline">429</code> rate or concurrency limit, <code class="inline">500</code> server misconfigured.</p>
+
+    <div class="method-row" id="list">
+      <span class="method-badge m-get">GET</span>
+      <span class="ep-path">/api/temp-previews</span>
+    </div>
+    <p>List previews owned by your API key. No request body. Requires the same API key header.</p>
+    <table class="ref">
+      <tr><th>Auth</th><th>Success</th><th>Errors</th></tr>
+      <tr><td><code>Bearer &lt;API_KEY&gt;</code> or <code>X-API-Key</code></td><td><code>200</code> with <code>{ "previews": [...], "count": N }</code></td><td><code>401</code> missing/invalid key</td></tr>
+    </table>
+    <p>Each item uses the same object shape as the create response. Expired previews are removed before listing.</p>
+    <pre class="code" data-highlight>curl -H "Authorization: Bearer YOUR_API_KEY" https://__DOMAIN__/api/temp-previews</pre>
+
     <div class="method-row" id="get-one">
       <span class="method-badge m-get">GET</span>
       <span class="ep-path">/api/temp-preview/{id}</span>
@@ -361,12 +381,35 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     </table>
     <p>Returns <code class="inline">200</code> with <code class="inline">{ "deleted": true, "subdomain": "pv-65gz4d93" }</code>, or <code class="inline">404</code> if not found.</p>
 
+    <div class="method-row" id="bridge-poll">
+      <span class="method-badge m-get">GET</span>
+      <span class="ep-path">/api/temp-preview/{id}/bridge/poll</span>
+    </div>
+    <p>Used by the bridge client, not by visitors. Authenticates with the one-time bridge token via <code class="inline">X-Bridge-Token</code> header or <code class="inline">?token=</code> query parameter. Only valid for <code class="inline">mode: "localhost"</code> previews. Long-polls up to <code class="inline">BRIDGE_POLL_TIMEOUT_MS</code> (default 25000 ms).</p>
+    <table class="ref">
+      <tr><th>Status</th><th>Meaning</th></tr>
+      <tr><td><code>200</code></td><td><code>{ "task": { "reqId": "...", "method": "GET", "path": "/", "headers": {}, "bodyBase64": "" } }</code></td></tr>
+      <tr><td><code>204</code></td><td>No task before timeout — poll again</td></tr>
+      <tr><td><code>400</code> / <code>401</code> / <code>404</code> / <code>410</code></td><td>Not a localhost preview / wrong token / missing / expired</td></tr>
+    </table>
+    <pre class="code" data-highlight>curl -H "X-Bridge-Token: YOUR_BRIDGE_TOKEN" "https://__DOMAIN__/api/temp-preview/pv-65gz4d93/bridge/poll"</pre>
+
+    <div class="method-row" id="bridge-result">
+      <span class="method-badge m-post">POST</span>
+      <span class="ep-path">/api/temp-preview/{id}/bridge/result</span>
+    </div>
+    <p>The bridge posts the local app's response back. Same bridge-token auth. Request body limit is 15 MB.</p>
+    <pre class="code" data-highlight>{ "reqId": "REQ_ID", "status": 200, "headers": { "content-type": "text/plain" }, "bodyBase64": "aGVsbG8=" }</pre>
+    <p>Success <code class="inline">200</code> with <code class="inline">{ "ok": true }</code>. <code class="inline">ok: false</code> means no visitor is waiting for that <code class="inline">reqId</code>. Errors: <code class="inline">400</code> missing reqId, <code class="inline">401</code> wrong token, <code class="inline">404</code>/<code class="inline">410</code> missing/expired preview.</p>
+    <pre class="code" data-highlight>curl -X POST https://__DOMAIN__/api/temp-preview/pv-65gz4d93/bridge/result -H "X-Bridge-Token: YOUR_BRIDGE_TOKEN" -H "Content-Type: application/json" -d '{"reqId":"REQ_ID","status":200,"headers":{"content-type":"text/plain"},"bodyBase64":"aGVsbG8="}'</pre>
+
     <div class="method-row" id="health">
       <span class="method-badge m-get">GET</span>
       <span class="ep-path">/health</span>
     </div>
     <p>Liveness probe for load balancers and uptime monitors. No authentication required.</p>
-    <pre class="code" data-highlight>{ "status": "ok", "service": "meldrix-temp-preview", "base_domain": "p.meldrixai.xyz", "active_previews": 3, "default_ttl_seconds": 300, "min_ttl_seconds": 5, "max_ttl_seconds": 3600, "uptime_seconds": 812, "timestamp": "2026-12-13T18:38:29.618Z" }</pre>
+    <p>Example response — illustrative values, not live server data. Query <code class="inline">/health</code> for the current state.</p>
+    <pre class="code" data-highlight>{ "status": "ok", "service": "meldrix-temp-preview", "base_domain": "__DOMAIN__", "active_previews": 3, "default_ttl_seconds": __DEFAULT_TTL__, "min_ttl_seconds": __MIN_TTL__, "max_ttl_seconds": __MAX_TTL__, "uptime_seconds": 812, "timestamp": "2026-12-17T20:40:29.635Z" }</pre>
 
     <div class="method-row" id="status">
       <span class="method-badge m-get">GET</span>
@@ -378,15 +421,17 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     <p>Successful creation returns <code class="inline">201 Created</code> with this object. The same shape is returned by <code class="inline">GET /api/temp-preview/{id}</code>.</p>
     <table class="ref">
       <tr><th>Field</th><th>Type</th><th>Description</th></tr>
-      <tr><td>preview_url</td><td>string</td><td>Full shareable URL, for example <code>https://pv-65gz4d93.p.meldrixai.xyz</code></td></tr>
+      <tr><td>preview_url</td><td>string</td><td>Full shareable URL, for example <code>https://pv-65gz4d93.<span id="dynSchemaDomain">p.meldrixai.xyz</span></code></td></tr>
       <tr><td>subdomain</td><td>string</td><td>Generated slug, for example <code>pv-65gz4d93</code>. Use as <code>{id}</code> in GET/DELETE.</td></tr>
       <tr><td>target_url</td><td>string</td><td>The target URL this preview proxies to.</td></tr>
       <tr><td>expires_at</td><td>string (ISO 8601)</td><td>Exact moment the preview stops routing traffic.</td></tr>
-      <tr><td>ttl_seconds</td><td>integer</td><td>Lifetime applied to this preview, in seconds. Defaults to DEFAULT_TTL_SECONDS (300).</td></tr>
+      <tr><td>ttl_seconds</td><td>integer</td><td>Lifetime applied to this preview, in seconds. Defaults to DEFAULT_TTL_SECONDS (<span id="ttlDefaultD">300</span>).</td></tr>
       <tr><td>mode</td><td>string</td><td><code>public</code> (default) or <code>localhost</code> bridge mode.</td></tr>
       <tr><td>local_port</td><td>integer</td><td>Localhost mode only: port of your local app that the bridge forwards to.</td></tr>
       <tr><td>bridge_token</td><td>string</td><td>Localhost mode only, returned once at creation. Secret token the bridge client uses to claim the preview.</td></tr>
-      <tr><td>bridge_command</td><td>string</td><td>Localhost mode only: ready-made Node command to run the bridge. A Python variant is returned as bridge_command_python.</td></tr>
+      <tr><td>bridge_command</td><td>string</td><td>Localhost mode only: ready-made Node command to run the bridge.</td></tr>
+      <tr><td>bridge_command_python</td><td>string</td><td>Localhost mode only: ready-made Python 3 command with the same id and token.</td></tr>
+      <tr><td>bridge_online</td><td>boolean</td><td>Localhost mode only: whether a bridge poll was seen recently.</td></tr>
       <tr><td>created_at</td><td>string (ISO 8601)</td><td>Creation timestamp.</td></tr>
     </table>
 
@@ -400,14 +445,22 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
       <tr><td><span class="status-code sc-info">404</span></td><td>Preview not found</td><td>Check the subdomain slug and that the key owns it.</td></tr>
       <tr><td><span class="status-code sc-warn">410</span></td><td>Preview expired</td><td>Create a new preview. The configured lifetime has elapsed.</td></tr>
       <tr><td><span class="status-code sc-err">429</span></td><td>Rate limit or cap reached</td><td>Wait for Retry-After, delete old previews, or raise limits deliberately.</td></tr>
+      <tr><td><span class="status-code sc-warn">413</span></td><td>Request body too large</td><td>Reduce the payload or raise the relevant limit.</td></tr>
+      <tr><td><span class="status-code sc-err">500</span></td><td>Server misconfigured</td><td>Set API_KEYS or API_KEY_VALIDATE_URL.</td></tr>
+      <tr><td><span class="status-code sc-err">502</span></td><td>Bridge offline or target unreachable</td><td>Start the bridge or check the target URL.</td></tr>
+      <tr><td><span class="status-code sc-warn">504</span></td><td>Bridge did not respond in time</td><td>Check the local app and BRIDGE_REQUEST_TIMEOUT_MS.</td></tr>
+      <tr><td><span class="status-code sc-warn">501</span></td><td>WebSocket in localhost mode</td><td>Use public URL mode for WebSockets.</td></tr>
     </table>
     <div class="callout warn"><b>Expired vs missing:</b> a preview that existed and timed out returns <code class="inline">410 Gone</code> on the preview URL itself. A slug that never existed returns <code class="inline">404</code>. Both mean the link is dead — create a fresh preview.</div>
   </main>
   <aside class="panel">
     <div class="endpoint-pick" id="endpointPick">
       <button type="button" data-endpoint="create" class="active"><span class="mini-badge mb-post">POST</span><span class="path">/api/temp-preview</span></button>
+      <button type="button" data-endpoint="list"><span class="mini-badge mb-get">GET</span><span class="path">/api/temp-previews</span></button>
       <button type="button" data-endpoint="get"><span class="mini-badge mb-get">GET</span><span class="path">/api/temp-preview/{id}</span></button>
       <button type="button" data-endpoint="delete"><span class="mini-badge mb-delete">DELETE</span><span class="path">/api/temp-preview/{id}</span></button>
+      <button type="button" data-endpoint="bridgePoll"><span class="mini-badge mb-get">GET</span><span class="path">/bridge/poll</span></button>
+      <button type="button" data-endpoint="bridgeResult"><span class="mini-badge mb-post">POST</span><span class="path">/bridge/result</span></button>
       <button type="button" data-endpoint="health"><span class="mini-badge mb-get">GET</span><span class="path">/health</span></button>
     </div>
 
@@ -424,7 +477,7 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
       </div>
       <pre class="code" id="codeBlock"></pre>
       <div class="resp-label">
-        <span class="lbl">RESPONSE</span>
+        <span class="lbl">EXAMPLE RESPONSE</span>
         <span class="status-code sc-ok" id="respStatus">201 Created</span>
         <button class="copy-btn" id="copyRespBtn" type="button">Copy</button>
       </div>
@@ -432,7 +485,7 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     </div>
 
     <div class="panel-card" style="padding:18px">
-      <p style="font-size:13.5px;color:var(--muted)"><b style="color:var(--text)">Try it live</b><br>Open the landing page tester to send a real request from your browser and watch the live countdown.</p>
+      <p style="font-size:13.5px;color:var(--muted)"><b style="color:var(--text)">Examples only</b><br>The panel above shows sample responses. To send a real request and see actual HTTP status and errors, use the live tester on the landing page.</p>
       <a class="btn btn-primary" href="/#tester" style="margin-top:12px">Open Live Tester &rarr;</a>
     </div>
   </aside>
@@ -441,12 +494,17 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
 <footer>
   <div class="foot-in">
     <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.p.meldrixai.xyz</code> &middot; configurable TTL</span>
-    <nav><a href="/">Landing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/health">Health</a><a href="https://meldrix.com">meldrix.com</a></nav>
+    <nav><a href="/">Landing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/health">Health</a><a href="https://github.com/fahadmia02317/mmtunel">GitHub</a><a href="https://meldrix.com">meldrix.com</a></nav>
   </div>
 </footer>
 <script>
 (function(){
-  var BASE = 'https://' + ((window.MP_CONFIG || {}).base_domain || 'p.meldrixai.xyz');
+  var CFG = window.MP_CONFIG || {};
+  var DOMAIN = CFG.base_domain || 'p.meldrixai.xyz';
+  var BASE = 'https://' + DOMAIN;
+  var DEFAULT_TTL = Number(CFG.default_ttl_seconds) || 300;
+  var MIN_TTL = Number(CFG.min_ttl_seconds) || 5;
+  var MAX_TTL = Number(CFG.max_ttl_seconds) || 3600;
   var KEY = 'YOUR_MELDRIX_API_KEY';
   var ID = 'pv-65gz4d93';
   var state = { lang: 'curl', endpoint: 'create' };
@@ -455,11 +513,11 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     create: {
       status: '201 Created',
       response: {
-        preview_url: 'https://pv-65gz4d93.p.meldrixai.xyz',
+        preview_url: 'https://pv-65gz4d93.' + DOMAIN,
         subdomain: 'pv-65gz4d93',
         target_url: 'https://example.com',
         expires_at: '2026-12-13T18:43:29.635Z',
-        ttl_seconds: 300,
+        ttl_seconds: DEFAULT_TTL,
         created_at: '2026-12-13T18:38:29.635Z'
       },
       curl: 'curl -X POST ' + BASE + '/api/temp-preview \\\n  -H "Authorization: Bearer ' + KEY + '" \\\n  -H "Content-Type: application/json" \\\n  -d \'{"target_url":"https://example.com","ttl_seconds":300}\'',
@@ -470,11 +528,11 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     get: {
       status: '200 OK',
       response: {
-        preview_url: 'https://pv-65gz4d93.p.meldrixai.xyz',
+        preview_url: 'https://pv-65gz4d93.' + DOMAIN,
         subdomain: 'pv-65gz4d93',
         target_url: 'https://example.com',
         expires_at: '2026-12-13T18:43:29.635Z',
-        ttl_seconds: 300,
+        ttl_seconds: DEFAULT_TTL,
         created_at: '2026-12-13T18:38:29.635Z'
       },
       curl: 'curl ' + BASE + '/api/temp-preview/' + ID + ' \\\n  -H "Authorization: Bearer ' + KEY + '"',
@@ -495,8 +553,11 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
       response: {
         status: 'ok',
         service: 'meldrix-temp-preview',
-        base_domain: 'p.meldrixai.xyz',
+        base_domain: DOMAIN,
         active_previews: 3,
+        default_ttl_seconds: DEFAULT_TTL,
+        min_ttl_seconds: MIN_TTL,
+        max_ttl_seconds: MAX_TTL,
         uptime_seconds: 812,
         timestamp: '2026-12-13T18:38:29.618Z'
       },
@@ -504,6 +565,43 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
       powershell: 'Invoke-RestMethod -Method Get -Uri "' + BASE + '/health"',
       javascript: 'const res = await fetch("' + BASE + '/health");\nconst health = await res.json();',
       python: 'import requests\n\nres = requests.get("' + BASE + '/health", timeout=10)\nhealth = res.json()'
+    },
+    list: {
+      status: '200 OK',
+      response: {
+        previews: [{
+          preview_url: 'https://pv-65gz4d93.' + DOMAIN,
+          subdomain: 'pv-65gz4d93',
+          target_url: 'https://example.com/',
+          mode: 'public',
+          expires_at: '2026-12-17T20:43:29.635Z',
+          ttl_seconds: DEFAULT_TTL,
+          created_at: '2026-12-17T20:38:29.635Z'
+        }],
+        count: 1
+      },
+      curl: 'curl -H "Authorization: Bearer ' + KEY + '" ' + BASE + '/api/temp-previews',
+      powershell: 'Invoke-RestMethod -Uri "' + BASE + '/api/temp-previews" -Headers @{ Authorization = "Bearer ' + KEY + '" }',
+      javascript: 'const res = await fetch("' + BASE + '/api/temp-previews", { headers: { Authorization: "Bearer ' + KEY + '" } });\nconst { previews, count } = await res.json();',
+      python: 'import requests\n\nres = requests.get("' + BASE + '/api/temp-previews", headers={"Authorization": "Bearer ' + KEY + '"}, timeout=10)\ndata = res.json()'
+    },
+    bridgePoll: {
+      status: '200 OK',
+      response: {
+        task: { reqId: 'REQ_ID', method: 'GET', path: '/hello', headers: {}, bodyBase64: '' }
+      },
+      curl: 'curl -H "X-Bridge-Token: YOUR_BRIDGE_TOKEN" "' + BASE + '/api/temp-preview/' + ID + '/bridge/poll"',
+      powershell: 'Invoke-RestMethod -Uri "' + BASE + '/api/temp-preview/' + ID + '/bridge/poll" -Headers @{ "X-Bridge-Token" = "YOUR_BRIDGE_TOKEN" }',
+      javascript: 'const res = await fetch("' + BASE + '/api/temp-preview/' + ID + '/bridge/poll", { headers: { "X-Bridge-Token": "YOUR_BRIDGE_TOKEN" } });\nconst { task } = await res.json();',
+      python: 'import requests\n\nres = requests.get("' + BASE + '/api/temp-preview/' + ID + '/bridge/poll", headers={"X-Bridge-Token": "YOUR_BRIDGE_TOKEN"}, timeout=35)\ntask = res.json().get("task")'
+    },
+    bridgeResult: {
+      status: '200 OK',
+      response: { ok: true },
+      curl: 'curl -X POST ' + BASE + '/api/temp-preview/' + ID + '/bridge/result -H "X-Bridge-Token: YOUR_BRIDGE_TOKEN" -H "Content-Type: application/json" -d \'{"reqId":"REQ_ID","status":200,"headers":{"content-type":"text/plain"},"bodyBase64":"aGVsbG8="}\'',
+      powershell: 'Invoke-RestMethod -Method Post -Uri "' + BASE + '/api/temp-preview/' + ID + '/bridge/result" -Headers @{ "X-Bridge-Token" = "YOUR_BRIDGE_TOKEN" } -ContentType "application/json" -Body \'{"reqId":"REQ_ID","status":200,"headers":{"content-type":"text/plain"},"bodyBase64":"aGVsbG8="}\'',
+      javascript: 'const res = await fetch("' + BASE + '/api/temp-preview/' + ID + '/bridge/result", { method: "POST", headers: { "X-Bridge-Token": "YOUR_BRIDGE_TOKEN", "Content-Type": "application/json" }, body: JSON.stringify({ reqId: "REQ_ID", status: 200, headers: { "content-type": "text/plain" }, bodyBase64: "aGVsbG8=" }) });\nconst result = await res.json();',
+      python: 'import requests\n\nres = requests.post("' + BASE + '/api/temp-preview/' + ID + '/bridge/result", headers={"X-Bridge-Token": "YOUR_BRIDGE_TOKEN"}, json={"reqId": "REQ_ID", "status": 200, "headers": {"content-type": "text/plain"}, "bodyBase64": "aGVsbG8="}, timeout=35)\nresult = res.json()'
     }
   };
 
@@ -580,9 +678,14 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
     btn.addEventListener('click', function(){ copyText(btn.getAttribute('data-copy'), btn); });
   });
   document.querySelectorAll('pre[data-highlight]').forEach(function(pre){
-    pre.innerHTML = highlight(pre.textContent);
+    var text = pre.textContent
+      .replace(/__DOMAIN__/g, DOMAIN)
+      .replace(/__DEFAULT_TTL__/g, String(DEFAULT_TTL))
+      .replace(/__MIN_TTL__/g, String(MIN_TTL))
+      .replace(/__MAX_TTL__/g, String(MAX_TTL));
+    pre.innerHTML = highlight(text);
   });
-  var spyIds = ['overview','architecture','authentication','ttl','security-limits','create','get-one','delete','health','status','response-schema','status-codes'];
+  var spyIds = ['overview','architecture','authentication','ttl','security-limits','create','list','get-one','delete','bridge-poll','bridge-result','health','status','response-schema','status-codes'];
   var spyLinks = document.querySelectorAll('[data-spy]');
   function setActive(id){
     spyLinks.forEach(function(a){ a.classList.toggle('active', a.getAttribute('data-spy') === id); });
@@ -605,7 +708,19 @@ python3 bridge.py --server https://p.meldrixai.xyz --id pv-65gz4d93 --token YOUR
 (function(){
   var c = window.MP_CONFIG || {};
   var d = c.base_domain || 'p.meldrixai.xyz';
-  var b = document.querySelector('.base-url code'); if (b) b.textContent = 'https://' + d;
+  var def = Number(c.default_ttl_seconds) || 300;
+  var min = Number(c.min_ttl_seconds) || 5;
+  var max = Number(c.max_ttl_seconds) || 3600;
+  function set(id, value){ var el = document.getElementById(id); if (el) el.textContent = value; }
+  set('dynDomainLead', d);
+  set('dynArchDomain', '*.' + d);
+  set('dynWildcardDomain', d);
+  set('dynSchemaDomain', d);
+  set('ttlDefault', def); set('ttlDefaultB', def); set('ttlDefaultC', def); set('ttlDefaultD', def);
+  set('ttlDefaultHuman', def + ' seconds');
+  set('ttlMin', min); set('ttlMinB', min); set('ttlMinC', min);
+  set('ttlMax', max); set('ttlMaxB', max); set('ttlMaxC', max);
+  var b = document.getElementById('baseUrlCode'); if (b) b.textContent = 'https://' + d;
   var cp = document.querySelector('.base-url [data-copy]'); if (cp) cp.setAttribute('data-copy', 'https://' + d);
   var f = document.querySelector('footer code'); if (f) f.textContent = '*.' + d;
 })();

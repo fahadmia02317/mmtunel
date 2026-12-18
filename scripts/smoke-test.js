@@ -149,6 +149,21 @@ async function main() {
     assert(home.body.indexOf('github.com/fahadmia02317/mmtunel') !== -1 && home.body.indexOf('MIT License') !== -1, 'open-source section has repo and MIT license');
     assert(home.body.indexOf('"served_by_api":true') !== -1, 'homepage receives live config injection');
 
+    // Docs page: dynamic domain/TTL, all endpoints, honest example labelling
+    const docs = await request({ host: '127.0.0.1', port: 18080, path: '/docs', method: 'GET' });
+    assert(docs.status === 200, 'GET /docs 200, got ' + docs.status);
+    for (const id of ['overview','architecture','authentication','ttl','localhost-bridge','security-limits','create','list','get-one','delete','bridge-poll','bridge-result','health','status','response-schema','status-codes']) {
+      assert(docs.body.indexOf('id="' + id + '"') !== -1, 'docs has section #' + id);
+    }
+    for (const ep of ['/api/temp-preview','/api/temp-previews','/bridge/poll','/bridge/result','/health','/status']) {
+      assert(docs.body.indexOf(ep) !== -1, 'docs documents ' + ep);
+    }
+    assert(docs.body.indexOf('__DOMAIN__') !== -1 && docs.body.indexOf('__DEFAULT_TTL__') !== -1, 'docs uses runtime config tokens');
+    assert(docs.body.indexOf('EXAMPLE RESPONSE') !== -1, 'docs labels sample responses as examples');
+    assert(docs.body.indexOf('Known limitation') !== -1, 'docs states DNS rebinding residual risk');
+    assert(docs.body.indexOf('X-Meldrix-API-Key') !== -1, 'docs lists all three auth headers');
+    assert(docs.body.indexOf('"served_by_api":true') !== -1, 'docs receives live config injection');
+
     // Config injection uses the configured BASE_DOMAIN, not a hardcoded one
     const customSvc = spawnService(baseEnv({ PORT: '18087', BASE_DOMAIN: 'preview.example.com' }));
     try {
