@@ -8,7 +8,7 @@
 <meta name="description" content="Create temporary public URLs for any reachable app with one authenticated API request. No CLI, no tunnel client, no dashboard. Self-hostable and MIT licensed.">
 <script>
 /* Server replaces this object with the live deployment configuration. */
-window.MP_CONFIG = {"base_domain":"p.meldrixai.xyz","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};
+window.MP_CONFIG = {"base_domain":"","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};
 </script>
 <style>
 :root{
@@ -290,11 +290,11 @@ footer{margin-top:72px;border-top:1px solid var(--line);padding:30px 0 44px;colo
       <p class="hero-note">POST /api/temp-preview &middot; Authorization: Bearer &lt;API_KEY&gt; &middot; 201 Created</p>
     </div>
     <div class="hero-visual" aria-label="Preview request flow illustration">
-      <div class="hv-head"><span class="dot"></span><span>preview request</span><span class="right" id="hvDomain">p.meldrixai.xyz</span></div>
+      <div class="hv-head"><span class="dot"></span><span>preview request</span><span class="right" id="hvDomain">your-domain</span></div>
       <div class="hv-body">
         <div class="hv-line"><span class="k">POST</span><span class="v">/api/temp-preview</span><span class="hv-badge">201</span></div>
         <div class="hv-line"><span class="k">target_url</span><span class="v">https://staging.example.com</span></div>
-        <div class="hv-url"><a href="#" id="hvPreviewUrl" onclick="return false">https://pv-7k2m9q4x.p.meldrixai.xyz</a><span class="tag">TTL</span></div>
+        <div class="hv-url"><a href="#" id="hvPreviewUrl" onclick="return false">https://pv-7k2m9q4x.your-domain</a><span class="tag">TTL</span></div>
         <div class="hv-conn" aria-hidden="true">
           <svg viewBox="0 0 400 34" preserveAspectRatio="none">
             <path class="flow" d="M200 0 C200 12 200 22 200 34" fill="none"/>
@@ -318,7 +318,7 @@ footer{margin-top:72px;border-top:1px solid var(--line);padding:30px 0 44px;colo
     <div class="playground">
       <div class="pg-head">
         <span class="method">POST</span>
-        <span class="pg-endpoint" id="pgEndpoint">https://p.meldrixai.xyz/api/temp-preview</span>
+        <span class="pg-endpoint" id="pgEndpoint">https://your-domain/api/temp-preview</span>
         <span class="pg-mode" id="pgMode">LIVE</span>
         <div class="tabs" role="tablist" aria-label="Code language">
           <button class="tab active" data-lang="curl" role="tab">cURL</button>
@@ -476,14 +476,14 @@ footer{margin-top:72px;border-top:1px solid var(--line);padding:30px 0 44px;colo
       <div class="foot-col"><h4>Resources</h4><a href="/docs">Documentation</a><a href="/status">Status Dashboard</a><a href="/health">Health Endpoint</a><a href="/bridge.js">Bridge Client</a></div>
       <div class="foot-col"><h4>Project</h4><a href="https://github.com/fahadmia02317/mmtunel" target="_blank" rel="noopener">GitHub Repository</a><a href="https://github.com/fahadmia02317/mmtunel/blob/main/LICENSE" target="_blank" rel="noopener">MIT License</a><a href="https://meldrix.com" target="_blank" rel="noopener">Meldrix</a></div>
     </div>
-    <div class="foot-bottom"><span>Meldrix Temp Preview</span><span>&middot;</span><code id="footDomain">*.p.meldrixai.xyz</code><span>&middot;</span><span>Configurable TTL</span></div>
+    <div class="foot-bottom"><span>Meldrix Temp Preview</span><span>&middot;</span><code id="footDomain">*.your-domain</code><span>&middot;</span><span>Configurable TTL</span></div>
   </div>
 </footer>
 <script>
 (function(){
   'use strict';
   var cfg = window.MP_CONFIG || {};
-  var baseDomain = cfg.base_domain || 'p.meldrixai.xyz';
+  var baseDomain = cfg.base_domain || window.location.hostname || 'localhost';
   var apiUrl = 'https://' + baseDomain + '/api/temp-preview';
   var servedByApi = cfg.served_by_api === true;
   var defaultTtl = Number(cfg.default_ttl_seconds) || 300;

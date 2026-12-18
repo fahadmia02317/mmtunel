@@ -31,7 +31,7 @@ function assert(cond, msg) {
 }
 function baseEnv(overrides) {
   return Object.assign({}, process.env, {
-    PORT: '18080', HOST: '127.0.0.1', BASE_DOMAIN: 'p.meldrixai.xyz',
+    PORT: '18080', HOST: '127.0.0.1', BASE_DOMAIN: 'p.example.com',
     API_KEYS: 'testkey123', ALLOW_PRIVATE_TARGETS: 'true',
     DEFAULT_TTL_SECONDS: '300', MIN_TTL_SECONDS: '2', MAX_TTL_SECONDS: '3600',
     RATE_LIMIT_PER_MINUTE: '30', MAX_CONCURRENT_PER_KEY: '5'
@@ -187,7 +187,7 @@ async function main() {
     assert(defData.ttl_seconds === 300, 'omitted ttl_seconds uses DEFAULT_TTL_SECONDS=300, got ' + defData.ttl_seconds);
     const defDelta = Date.parse(defData.expires_at) - Date.parse(defData.created_at);
     assert(defDelta >= 299000 && defDelta <= 301000, 'expires_at is 300s after created_at, got ' + defDelta + 'ms');
-    assert(defData.preview_url === 'https://' + defData.subdomain + '.p.meldrixai.xyz', 'preview_url shape');
+    assert(defData.preview_url === 'https://' + defData.subdomain + '.p.example.com', 'preview_url shape');
 
     // Custom TTL within range
     const custom = await create({ target_url: 'http://127.0.0.1:18081/hello', ttl_seconds: 120 });
@@ -226,19 +226,19 @@ async function main() {
     }
 
     // Proxy still works with the default-TTL preview
-    const proxied = await request({ host: '127.0.0.1', port: 18080, path: '/hello?x=1', method: 'GET', headers: { host: defData.subdomain + '.p.meldrixai.xyz' } });
+    const proxied = await request({ host: '127.0.0.1', port: 18080, path: '/hello?x=1', method: 'GET', headers: { host: defData.subdomain + '.p.example.com' } });
     assert(proxied.status === 200, 'proxy via subdomain returns 200, got ' + proxied.status);
     assert(proxied.body.indexOf('hello from target') !== -1, 'proxy body from target: ' + proxied.body);
 
-    const missing = await request({ host: '127.0.0.1', port: 18080, path: '/', method: 'GET', headers: { host: 'pv-nope1234.p.meldrixai.xyz' } });
+    const missing = await request({ host: '127.0.0.1', port: 18080, path: '/', method: 'GET', headers: { host: 'pv-nope1234.p.example.com' } });
     assert(missing.status === 404, 'unknown subdomain returns 404, got ' + missing.status);
 
     // Expiration respects the configured (short) TTL
     console.log('waiting 2.4s for 2s TTL expiry...');
     await sleep(2400);
-    const expired = await request({ host: '127.0.0.1', port: 18080, path: '/hello', method: 'GET', headers: { host: minData.subdomain + '.p.meldrixai.xyz', accept: 'application/json' } });
+    const expired = await request({ host: '127.0.0.1', port: 18080, path: '/hello', method: 'GET', headers: { host: minData.subdomain + '.p.example.com', accept: 'application/json' } });
     assert(expired.status === 410 || expired.status === 404, 'expired preview returns 410/404, got ' + expired.status + ' ' + expired.body);
-    const expiredHtml = await request({ host: '127.0.0.1', port: 18080, path: '/hello', method: 'GET', headers: { host: minData.subdomain + '.p.meldrixai.xyz', accept: 'text/html' } });
+    const expiredHtml = await request({ host: '127.0.0.1', port: 18080, path: '/hello', method: 'GET', headers: { host: minData.subdomain + '.p.example.com', accept: 'text/html' } });
     assert(expiredHtml.body.indexOf('5 minutes') === -1, 'expired HTML page has no hardcoded 5-minute claim');
     assert(expiredHtml.body.indexOf('default lifetime of <b>300 seconds</b>') !== -1, 'expired HTML page reports configured default TTL');
 

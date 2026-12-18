@@ -92,7 +92,7 @@ Every variable below is read by `src/config.js`. All are optional; the defaults 
 |----------|---------|---------|---------------------------|----------|
 | `PORT` | `8080` | HTTP listen port | Set to `80` on Vercel containers; otherwise any port your host routes to | Optional |
 | `HOST` | `0.0.0.0` | Bind address | Keep `0.0.0.0` in Docker/VPS | Optional |
-| `BASE_DOMAIN` | `p.meldrixai.xyz` | Preview apex domain | Set to your own domain, e.g. `p.example.com` | Optional |
+| `BASE_DOMAIN` | `p.example.com` | Preview apex domain | Set to your own domain, e.g. `p.example.com` | Optional |
 | `DEFAULT_TTL_SECONDS` | `300` | Lifetime used when a request omits `ttl_seconds` | Keep 300 for Meldrix compatibility | Optional |
 | `MIN_TTL_SECONDS` | `5` | Shortest allowed requested TTL; below this returns `400` | Keep small; tests lower it locally | Optional |
 | `MAX_TTL_SECONDS` | `3600` | Longest allowed requested TTL; above this returns `400` | 3600 default; use `86400` for 24h, subject to hosting limits | Optional |

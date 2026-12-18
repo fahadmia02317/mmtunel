@@ -32,7 +32,7 @@ const bool = function(v, d) { return v == null ? d : ['1','true','yes','on'].inc
 const config = {
   port: int(process.env.PORT, 8080),
   host: process.env.HOST || '0.0.0.0',
-  baseDomain: (process.env.BASE_DOMAIN || 'p.meldrixai.xyz').toLowerCase().replace(/^\*\./, '').replace(/\.$/, ''),
+  baseDomain: (process.env.BASE_DOMAIN || 'p.localhost').toLowerCase().replace(/^\*\./, '').replace(/\.$/, ''),
   defaultTtlSeconds: ttlInt('DEFAULT_TTL_SECONDS', 300),
   maxTtlSeconds: ttlInt('MAX_TTL_SECONDS', 3600),
   minTtlSeconds: ttlInt('MIN_TTL_SECONDS', 5),

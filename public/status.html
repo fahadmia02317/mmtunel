@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>window.MP_CONFIG = {"base_domain":"p.meldrixai.xyz","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};</script>
+<script>window.MP_CONFIG = {"base_domain":"","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};</script>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <title>Status — Meldrix Temp Preview</title>
 <meta name="description" content="Live health status for this self-hosted Meldrix Temp Preview deployment.">
@@ -174,7 +174,7 @@ footer{border-top:1px solid var(--border);padding:22px 0 30px}
 
 <footer>
   <div class="wrap foot-in">
-    <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.p.meldrixai.xyz</code> &middot; configurable TTL</span>
+    <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.your-domain</code> &middot; configurable TTL</span>
     <nav aria-label="Footer navigation">
       <a href="/">Landing</a><a href="/docs">Docs</a><a href="/health">Health</a><a href="https://meldrix.com">meldrix.com</a>
     </nav>
@@ -368,7 +368,7 @@ footer{border-top:1px solid var(--border);padding:22px 0 30px}
 <script>
 (function(){
   var c = window.MP_CONFIG || {};
-  var d = c.base_domain || 'p.meldrixai.xyz';
+  var d = c.base_domain || window.location.hostname || 'localhost';
   var f = document.querySelector('footer code'); if (f) f.textContent = '*.' + d;
 })();
 </script>

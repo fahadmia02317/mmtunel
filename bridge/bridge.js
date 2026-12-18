@@ -2,7 +2,7 @@
 /*
  * Meldrix Temp Preview - localhost bridge client (Node.js, standard library only)
  * No npm install needed. Run with a Node.js you already have:
- *   node bridge.js --server https://p.meldrixai.xyz --id pv-xxxxxxxx --token TOKEN --port 3000
+ *   node bridge.js --server https://p.localhost --id pv-xxxxxxxx --token TOKEN --port 3000
  * It long-polls the preview service, forwards each visitor request to your
  * local app on 127.0.0.1:PORT, and posts the response back.
  */
@@ -23,13 +23,13 @@ function parseArgs(argv) {
   return out;
 }
 const args = parseArgs(process.argv.slice(2));
-const serverRaw = args.server || 'https://p.meldrixai.xyz';
+const serverRaw = args.server || 'https://p.localhost';
 const previewId = args.id || '';
 const token = args.token || '';
 const localPort = parseInt(args.port || '3000', 10);
 const localHost = args.host || '127.0.0.1';
 if (!previewId || !token || !Number.isFinite(localPort)) {
-  console.error('Usage: node bridge.js --server https://p.meldrixai.xyz --id pv-xxxxxxxx --token TOKEN --port 3000');
+  console.error('Usage: node bridge.js --server https://p.localhost --id pv-xxxxxxxx --token TOKEN --port 3000');
   process.exit(2);
 }
 let serverUrl;

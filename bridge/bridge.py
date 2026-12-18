@@ -2,7 +2,7 @@
 """
 Meldrix Temp Preview - localhost bridge client (Python 3, standard library only)
 No pip install needed. Run with a Python you already have:
-  python3 bridge.py --server https://p.meldrixai.xyz --id pv-xxxxxxxx --token TOKEN --port 3000
+  python3 bridge.py --server https://p.localhost --id pv-xxxxxxxx --token TOKEN --port 3000
 It long-polls the preview service, forwards each visitor request to your
 local app on 127.0.0.1:PORT, and posts the response back.
 """
@@ -119,7 +119,7 @@ def worker(worker_no, preview_id, token, local_host, local_port):
 def main():
     global SERVER
     parser = argparse.ArgumentParser(description="Meldrix localhost bridge")
-    parser.add_argument("--server", default="https://p.meldrixai.xyz")
+    parser.add_argument("--server", default="https://p.localhost")
     parser.add_argument("--id", required=True, dest="preview_id")
     parser.add_argument("--token", required=True)
     parser.add_argument("--port", required=True, type=int)
@@ -144,6 +144,6 @@ def main():
     sys.exit(0)
 
 
-SERVER = "https://p.meldrixai.xyz"
+SERVER = "https://p.localhost"
 if __name__ == "__main__":
     main()

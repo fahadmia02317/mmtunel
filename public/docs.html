@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<script>window.MP_CONFIG = {"base_domain":"p.meldrixai.xyz","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};</script>
+<script>window.MP_CONFIG = {"base_domain":"","default_ttl_seconds":300,"min_ttl_seconds":5,"max_ttl_seconds":3600,"served_by_api":false};</script>
 <link rel="icon" href="/logo.svg" type="image/svg+xml">
 <title>Docs — Meldrix Temp Preview API</title>
 <meta name="description" content="API reference for Meldrix temporary previews with configurable lifetime. Zero download, zero login flow, one API key and a target URL.">
@@ -181,11 +181,11 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
   </aside>
   <main class="doc">
     <h1 id="overview">Temp Preview API</h1>
-    <p class="doc-lead">Instant temporary previews on auto-generated subdomains. Send an API key and a reachable target URL, get back a live <code class="inline">https://&lt;id&gt;.<span id="dynDomainLead">p.meldrixai.xyz</span></code> link. No project creation, no browser login flow, no CLI or binary download.</p>
+    <p class="doc-lead">Instant temporary previews on auto-generated subdomains. Send an API key and a reachable target URL, get back a live <code class="inline">https://&lt;id&gt;.<span id="dynDomainLead">your-domain</span></code> link. No project creation, no browser login flow, no CLI or binary download.</p>
     <div class="base-url">
       <span class="lbl">BASE URL</span>
-      <code id="baseUrlCode">https://p.meldrixai.xyz</code>
-      <button class="copy-btn" type="button" data-copy="https://p.meldrixai.xyz">Copy</button>
+      <code id="baseUrlCode">https://your-domain</code>
+      <button class="copy-btn" type="button" data-copy="https://your-domain">Copy</button>
     </div>
     <p>Every preview is a reverse-proxied wildcard subdomain with a configurable lifetime (300 seconds by default). When the TTL ends the route is deleted automatically and the URL returns <code class="inline">410 Gone</code>. The service is standalone: it has its own port, env config and lifecycle, separate from Meldrix project creation and login flows.</p>
 
@@ -193,13 +193,13 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     <p>Traditional tunnel tools ask every user to install a local agent that dials out to a relay. Temp Preview removes that step entirely. Meldrix backend code makes one HTTPS call, and the preview service proxies public traffic to an already-reachable target URL — a Vercel preview, a staging deployment, a Cloudflare Tunnel hostname, or any public http/https endpoint.</p>
     <div class="arch">
       <div class="node"><b>Meldrix Backend</b><span>POST + API key</span></div>
-      <div class="node hl"><b>Temp Preview Service</b><span id="dynArchDomain">*.p.meldrixai.xyz</span></div>
+      <div class="node hl"><b>Temp Preview Service</b><span id="dynArchDomain">*.your-domain</span></div>
       <div class="node"><b>Your Target URL</b><span>public http/https</span></div>
     </div>
     <ul>
       <li><strong>No client on the user side.</strong> Nothing to download, install, or keep running.</li>
       <li><strong>No interactive login.</strong> Requests authenticate with an API key header, suitable for server-to-server calls.</li>
-      <li><strong>Wildcard routing.</strong> Each preview gets a unique <code class="inline">pv-&lt;random&gt;</code> subdomain under <code class="inline"><span id="dynWildcardDomain">p.meldrixai.xyz</span></code>.</li>
+      <li><strong>Wildcard routing.</strong> Each preview gets a unique <code class="inline">pv-&lt;random&gt;</code> subdomain under <code class="inline"><span id="dynWildcardDomain">your-domain</span></code>.</li>
       <li><strong>HTTP + WebSocket proxying.</strong> Paths, queries, bodies and upgrade requests are forwarded to the target.</li>
     </ul>
     <div class="callout"><b>Important:</b> because there is no local client, the target URL must be reachable from the preview service over the public internet. A laptop <code class="inline">localhost</code> target is blocked by the SSRF guardrails described below.</div>
@@ -421,7 +421,7 @@ python3 bridge.py --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRID
     <p>Successful creation returns <code class="inline">201 Created</code> with this object. The same shape is returned by <code class="inline">GET /api/temp-preview/{id}</code>.</p>
     <table class="ref">
       <tr><th>Field</th><th>Type</th><th>Description</th></tr>
-      <tr><td>preview_url</td><td>string</td><td>Full shareable URL, for example <code>https://pv-65gz4d93.<span id="dynSchemaDomain">p.meldrixai.xyz</span></code></td></tr>
+      <tr><td>preview_url</td><td>string</td><td>Full shareable URL, for example <code>https://pv-65gz4d93.<span id="dynSchemaDomain">your-domain</span></code></td></tr>
       <tr><td>subdomain</td><td>string</td><td>Generated slug, for example <code>pv-65gz4d93</code>. Use as <code>{id}</code> in GET/DELETE.</td></tr>
       <tr><td>target_url</td><td>string</td><td>The target URL this preview proxies to.</td></tr>
       <tr><td>expires_at</td><td>string (ISO 8601)</td><td>Exact moment the preview stops routing traffic.</td></tr>
@@ -493,14 +493,14 @@ python3 bridge.py --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRID
 
 <footer>
   <div class="foot-in">
-    <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.p.meldrixai.xyz</code> &middot; configurable TTL</span>
+    <span><b style="color:var(--text)">Meldrix</b> Temp Preview &middot; <code style="font-family:var(--mono)">*.your-domain</code> &middot; configurable TTL</span>
     <nav><a href="/">Landing</a><a href="/docs">Docs</a><a href="/status">Status</a><a href="/health">Health</a><a href="https://github.com/fahadmia02317/mmtunel">GitHub</a><a href="https://meldrix.com">meldrix.com</a></nav>
   </div>
 </footer>
 <script>
 (function(){
   var CFG = window.MP_CONFIG || {};
-  var DOMAIN = CFG.base_domain || 'p.meldrixai.xyz';
+  var DOMAIN = CFG.base_domain || window.location.hostname || 'localhost';
   var BASE = 'https://' + DOMAIN;
   var DEFAULT_TTL = Number(CFG.default_ttl_seconds) || 300;
   var MIN_TTL = Number(CFG.min_ttl_seconds) || 5;
@@ -707,7 +707,7 @@ python3 bridge.py --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRID
 <script>
 (function(){
   var c = window.MP_CONFIG || {};
-  var d = c.base_domain || 'p.meldrixai.xyz';
+  var d = c.base_domain || window.location.hostname || 'localhost';
   var def = Number(c.default_ttl_seconds) || 300;
   var min = Number(c.min_ttl_seconds) || 5;
   var max = Number(c.max_ttl_seconds) || 3600;

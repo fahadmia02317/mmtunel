@@ -55,7 +55,7 @@ async function main() {
   console.log('target (simulated localhost app) listening on 18081');
 
   const env = Object.assign({}, process.env, {
-    PORT: '18080', HOST: '127.0.0.1', BASE_DOMAIN: 'p.meldrixai.xyz',
+    PORT: '18080', HOST: '127.0.0.1', BASE_DOMAIN: 'p.example.com',
     API_KEYS: 'testkey123', ALLOW_PRIVATE_TARGETS: 'true',
     DEFAULT_TTL_SECONDS: '300', MIN_TTL_SECONDS: '2', MAX_TTL_SECONDS: '3600',
     RATE_LIMIT_PER_MINUTE: '30', MAX_CONCURRENT_PER_KEY: '5',
@@ -111,7 +111,7 @@ async function main() {
     assert(data.local_port === 18081, 'local_port echoed');
     assert(data.bridge_token && data.bridge_token.length >= 32, 'bridge_token present');
     assert(data.bridge_command && data.bridge_command.indexOf(data.bridge_token) !== -1, 'bridge_command contains token');
-    assert(data.preview_url === 'https://' + data.subdomain + '.p.meldrixai.xyz', 'preview_url shape');
+    assert(data.preview_url === 'https://' + data.subdomain + '.p.example.com', 'preview_url shape');
 
     const wrongToken = await request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview/' + data.subdomain + '/bridge/poll', method: 'GET', headers: { 'x-bridge-token': 'wrong-token-value' } });
     assert(wrongToken.status === 401, 'bridge poll with wrong token returns 401, got ' + wrongToken.status);
@@ -119,7 +119,7 @@ async function main() {
     bridge = startBridge(data.subdomain, data.bridge_token);
     await sleep(1200);
 
-    const proxied = await request({ host: '127.0.0.1', port: 18080, path: '/hello?x=1', method: 'GET', headers: { host: data.subdomain + '.p.meldrixai.xyz' } });
+    const proxied = await request({ host: '127.0.0.1', port: 18080, path: '/hello?x=1', method: 'GET', headers: { host: data.subdomain + '.p.example.com' } });
     assert(proxied.status === 200, 'visitor request via bridge returns 200, got ' + proxied.status + ' ' + proxied.body);
     assert(proxied.body.indexOf('hello from localhost target') !== -1, 'body came from localhost target through bridge');
     assert(proxied.headers['x-preview-via'] === 'localhost-bridge', 'x-preview-via header set');
@@ -127,7 +127,7 @@ async function main() {
     bridge.kill('SIGTERM');
     bridge = null;
     await sleep(2600);
-    const offline = await request({ host: '127.0.0.1', port: 18080, path: '/hello', method: 'GET', headers: { host: data.subdomain + '.p.meldrixai.xyz', accept: 'application/json' } });
+    const offline = await request({ host: '127.0.0.1', port: 18080, path: '/hello', method: 'GET', headers: { host: data.subdomain + '.p.example.com', accept: 'application/json' } });
     assert(offline.status === 502, 'bridge offline returns 502, got ' + offline.status + ' ' + offline.body);
     assert((await del(data.subdomain)).status === 200, 'DELETE main localhost preview returns 200');
 
@@ -138,11 +138,11 @@ async function main() {
     assert(data2.ttl_seconds === 2, 'short TTL echoed, got ' + data2.ttl_seconds);
     bridge2 = startBridge(data2.subdomain, data2.bridge_token);
     await sleep(1000);
-    const proxied2 = await request({ host: '127.0.0.1', port: 18080, path: '/again', method: 'GET', headers: { host: data2.subdomain + '.p.meldrixai.xyz' } });
+    const proxied2 = await request({ host: '127.0.0.1', port: 18080, path: '/again', method: 'GET', headers: { host: data2.subdomain + '.p.example.com' } });
     assert(proxied2.status === 200, 'second bridge preview proxies, got ' + proxied2.status);
     console.log('waiting 2.6s for 2s TTL expiry...');
     await sleep(2600);
-    const expired = await request({ host: '127.0.0.1', port: 18080, path: '/again', method: 'GET', headers: { host: data2.subdomain + '.p.meldrixai.xyz', accept: 'application/json' } });
+    const expired = await request({ host: '127.0.0.1', port: 18080, path: '/again', method: 'GET', headers: { host: data2.subdomain + '.p.example.com', accept: 'application/json' } });
     assert(expired.status === 410 || expired.status === 404, 'expired localhost preview returns 410/404, got ' + expired.status);
     const pollAfterExpiry = await request({ host: '127.0.0.1', port: 18080, path: '/api/temp-preview/' + data2.subdomain + '/bridge/poll', method: 'GET', headers: { 'x-bridge-token': data2.bridge_token } });
     assert(pollAfterExpiry.status === 404 || pollAfterExpiry.status === 410, 'bridge poll after TTL expiry returns 404/410, got ' + pollAfterExpiry.status);

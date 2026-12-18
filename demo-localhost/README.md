@@ -19,7 +19,7 @@ curl http://localhost:3000/api/info
 ## Step 2: Create a localhost preview
 
 ```bash
-curl -X POST https://p.meldrixai.xyz/api/temp-preview \
+curl -X POST https://p.example.com/api/temp-preview \
   -H "Authorization: Bearer YOUR_MELDRIX_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"mode":"localhost","local_port":3000,"ttl_seconds":300}'
@@ -32,8 +32,8 @@ Save the response. You need `preview_url`, `subdomain`, `bridge_token` and `brid
 Run the `bridge_command` from the response (Node), or the Python variant:
 
 ```bash
-curl -fsSL https://p.meldrixai.xyz/bridge.js -o bridge.js
-node bridge.js --server https://p.meldrixai.xyz --id pv-xxxxxxxx --token YOUR_BRIDGE_TOKEN --port 3000
+curl -fsSL https://p.example.com/bridge.js -o bridge.js
+node bridge.js --server https://p.example.com --id pv-xxxxxxxx --token YOUR_BRIDGE_TOKEN --port 3000
 ```
 
 Keep this terminal open. Ctrl+C stops the bridge.
