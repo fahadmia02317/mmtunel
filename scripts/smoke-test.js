@@ -92,8 +92,8 @@ async function main() {
 
   // --- Invalid environment configuration fails loudly ---
   await expectStartupFailure({ PORT: '18083', MIN_TTL_SECONDS: '10', MAX_TTL_SECONDS: '5' }, 'must be <=');
-  await expectStartupFailure({ PORT: '18084', DEFAULT_TTL_SECONDS: '7200' }, 'must be between');
-  await expectStartupFailure({ PORT: '18085', MAX_TTL_SECONDS: 'abc' }, 'must be a positive integer');
+  await expectStartupFailure({ PORT: '18084', DEFAULT_TTL_SECONDS: '7200' }, 'must be at most');
+  await expectStartupFailure({ PORT: '18085', MAX_TTL_SECONDS: 'abc' }, 'must be a non-negative integer');
 
   // --- 24-hour configuration works end to end ---
   const longSvc = spawnService(baseEnv({ PORT: '18086', DEFAULT_TTL_SECONDS: '3600', MIN_TTL_SECONDS: '30', MAX_TTL_SECONDS: '86400' }));
@@ -115,6 +115,8 @@ async function main() {
     const h = JSON.parse(health.body);
     assert(h.default_ttl_seconds === 300 && h.min_ttl_seconds === 2 && h.max_ttl_seconds === 3600,
       '/health reports configured TTL values, got ' + JSON.stringify(h));
+    assert(h.unlimited_ttl_enabled === false && h.storage_backend === 'sqlite',
+      '/health reports storage backend and unlimited flag, got ' + JSON.stringify(h));
 
     // /health must remain a pure JSON API endpoint
     assert((health.headers['content-type'] || '').indexOf('application/json') !== -1, '/health Content-Type is application/json');

@@ -1,6 +1,6 @@
 # Deployment Guide
 
-This project is a single Node.js process with no runtime dependencies. It speaks plain HTTP; TLS is terminated in front of it. Pick the option that matches how much control you want.
+This project is a single Node.js process with two runtime dependencies (`better-sqlite3` and `pg`). It speaks plain HTTP; TLS is terminated in front of it. Preview records are persisted in SQLite or PostgreSQL. Pick the option that matches how much control you want.
 
 ## Local development
 
@@ -12,17 +12,17 @@ cp .env.example .env
 npm start
 ```
 
-`npm run dev` runs the same server with `--watch`. No install step is needed — the code uses only the Node.js standard library (Node 18.17+).
+Run `npm install` once before the first start. `npm run dev` runs the same server with `--watch`. Node.js 18.17+ is required.
 
 For local testing only, `ALLOW_PRIVATE_TARGETS=true` lets you target `127.0.0.1`. Never use it in production.
 
 ## Docker
 
-The included `Dockerfile` uses `node:20-alpine`, copies only `src/`, `public/`, `bridge/`, and `scripts/`, runs as the non-root `node` user, exposes port 8080, and has a `/health` healthcheck.
+The included `Dockerfile` uses `node:20-bookworm-slim`, installs production dependencies with `npm ci --omit=dev`, copies `src/`, `public/`, `bridge/`, and `scripts/`, runs as the non-root `node` user, exposes port 8080, declares `/app/data` as a volume, and has a `/health` healthcheck.
 
 ```bash
 docker build -t meldrix-tunnel .
-docker run --env-file .env -p 8080:8080 meldrix-tunnel
+docker run --env-file .env -p 8080:8080 -v tunnel-data:/app/data meldrix-tunnel
 ```
 
 With Docker Compose:
@@ -34,7 +34,12 @@ services:
     env_file: .env
     ports:
       - "8080:8080"
+    volumes:
+      - tunnel-data:/app/data
     restart: unless-stopped
+
+volumes:
+  tunnel-data:
 ```
 
 Verify:
@@ -49,8 +54,8 @@ curl -I http://127.0.0.1:8080/status   # HTML dashboard
 ## VPS deployment
 
 1. Install Node.js 18.17+ (or Docker).
-2. Clone the repo and create `.env` from `.env.example` with your own `API_KEYS`, `BASE_DOMAIN`, and limits.
-3. Run the service directly (`npm start`) or in Docker. Use `systemd` or your process manager to keep it alive.
+2. Clone the repo, run `npm install`, and create `.env` from `.env.example` with your own `API_KEYS`, `BASE_DOMAIN`, and limits.
+3. Run the service directly (`npm start`) or in Docker. Use `systemd` or your process manager to keep it alive. Keep the `data/` directory on persistent disk.
 4. Put a TLS-terminating reverse proxy in front and point your wildcard DNS at it (below).
 5. Set `TRUST_PROXY=true` if the proxy sets `X-Forwarded-Host` to the original preview hostname.
 
@@ -113,6 +118,15 @@ curl https://p.example.com/health
 
 Then create a preview and open its `preview_url`. A `404` usually means the wildcard record or `BASE_DOMAIN` is wrong.
 
+## Storage backends and replica requirements
+
+| Backend | Config | Replicas | Notes |
+|---------|--------|----------|-------|
+| SQLite | `STORAGE_BACKEND=sqlite` (default), `SQLITE_PATH=./data/previews.sqlite` | **Single instance only** | File-backed. Mount `data/` as a persistent volume in Docker. Do not share the file across processes. |
+| PostgreSQL | `STORAGE_BACKEND=postgres`, `DATABASE_URL=...` | Multiple replicas supported | Shared preview state. Still use sticky routing by subdomain for localhost bridge sessions. |
+
+Schema migration is idempotent (`CREATE TABLE IF NOT EXISTS` plus a `schema_meta` version row) and runs at startup. Expired records are retained for `EXPIRED_RETENTION_MS` (default 24h) before deletion.
+
 ## CI/CD: GitHub Actions, GHCR and Bunny
 
 The workflow at `.github/workflows/build.yml` runs on every push to `main`:
@@ -143,14 +157,14 @@ What is implemented:
 - **SHA-256 key hashing** — keys are hashed (truncated to 32 hex characters) for internal identity; raw keys are never stored in preview records. Bridge tokens use a full SHA-256 hash and constant-time comparison.
 - **SSRF protection** — only `http`/`https`, no embedded credentials, blocked hostnames (`localhost`, `metadata.google.internal`, `metadata`, `instance-data`) and suffixes (`.local`, `.internal`, `.intranet`, `.home`, `.corp`, `.localhost`), no targets pointing back at the preview domain.
 - **Private IP blocking** — loopback, RFC1918, link-local, CGNAT, benchmarking, multicast/reserved IPv4 ranges; IPv6 loopback, unspecified, unique-local, and link-local; IPv4-mapped IPv6 is checked too.
-- **DNS validation** — hostnames are resolved at creation and every resolved address is checked; the same check runs again before each proxied request and WebSocket upgrade.
+- **DNS validation** — hostnames are resolved at creation and every resolved address is checked; the same check runs again before each proxied request and WebSocket upgrade. Outbound connections are pinned to the validated IP with the original Host/SNI preserved, which closes the common DNS-rebinding TOCTOU path. Redirect destinations are validated and unsafe redirects return `403`.
 - **Rate limits** — sliding 60-second creation window per key (`RATE_LIMIT_PER_MINUTE`), with `429` and `Retry-After`.
 - **Concurrent limits** — per-key (`MAX_CONCURRENT_PER_KEY`) and global (`MAX_TOTAL_PREVIEWS`) caps.
 - **Bridge token handling** — one-time, hashed at rest, constant-time check, `401` on mismatch.
-- **TTL expiration** — previews are swept from memory and stop working at `expires_at`. Lifetime comes from `DEFAULT_TTL_SECONDS` (300), `MIN_TTL_SECONDS` (5), and `MAX_TTL_SECONDS` (3600); set `MAX_TTL_SECONDS=86400` for a 24-hour maximum, subject to your resources and provider policies. Out-of-range API values are rejected with `400`, never clamped.
+- **TTL expiration** — previews are swept from persistent storage and stop working at `expires_at`. Lifetime comes from `DEFAULT_TTL_SECONDS` (300), `MIN_TTL_SECONDS` (5), and `MAX_TTL_SECONDS` (3600). `MAX_TTL_SECONDS=0` enables unlimited previews with no automatic expiry. Out-of-range API values are rejected with `400`, never clamped.
 - **Trusted proxy** — `TRUST_PROXY=true` makes host routing use `X-Forwarded-Host`; enable only behind a proxy you control.
 
-Residual risk: DNS is checked at creation and again per request, but a hostile hostname can still rebind between check and connect (TOCTOU). If you need stronger guarantees, resolve once, connect to the validated IP, and pin TLS SNI/Host to the original hostname. That is a documented next step, not hidden behaviour.
+Residual risk: connections are pinned to a validated IP, which greatly reduces rebinding risk, but a hostile upstream or fast-flux DNS can still evade validation. Unlimited previews have no automatic expiry, so a forgotten preview remains reachable until deleted. Availability depends on your host, network, DNS and TLS.
 
 `ALLOW_PRIVATE_TARGETS=true` and `ALLOW_UNAUTHENTICATED_DEV=true` disable protections and are for local development/tests only.
 
@@ -158,9 +172,10 @@ Residual risk: DNS is checked at creation and again per request, but a hostile h
 
 - **Public URL flow** — browser → wildcard host → tunnel server → reverse proxy → target URL. HTTP methods, bodies, and headers are forwarded; WebSocket upgrades are proxied as raw TCP upgrades.
 - **Localhost flow** — browser → wildcard host → tunnel server → in-memory task queue → outbound bridge client → local app → result posted back. See the [Bridge Guide](BRIDGE.md).
-- **In-memory state** — a `Map` holds previews, rate windows, and bridge queues. No database, no persistence. This is intentional for short-lived previews; the lifetime is configurable via `DEFAULT_TTL_SECONDS`, `MIN_TTL_SECONDS`, and `MAX_TTL_SECONDS`.
-- **Restart behavior** — restarting the process drops all active previews. Clients get `404`/`410` and must create a new one.
-- **Single-instance limitation** — multiple replicas do not share state. A preview created on replica A is invisible to replica B, and bridge long-polls are tied to one process. Scaling out requires a shared store (for example Redis) plus sticky routing by subdomain.
+- **Persistent state** — preview records live in SQLite (default) or PostgreSQL. Rate windows, validation caches and bridge queues remain process-local.
+- **Restart behavior** — active previews are restored after restart; already-expired records are restored as expired (`410 Gone`), not active.
+- **SQLite (single instance)** — the default backend is a local file. Do not run multiple processes against one SQLite file. Use it for a personal PC or a single VPS.
+- **PostgreSQL (multi-instance)** — set `STORAGE_BACKEND=postgres` and `DATABASE_URL` so all replicas share preview records. Creation, deletion, expiry and ownership checks are consistent across replicas. Bridge long-polls and rate limits are still process-local, so use sticky routing by subdomain for bridge mode.
 - **Hosting provider constraints** — CPU, memory, bandwidth, request duration, concurrent connections, and idle scale-down rules all apply. Check your provider's limits; nothing here guarantees free or unlimited hosting.
 - **Vercel specifics** — the container runtime is in beta, instances are stateless and scale down when idle, and WebSocket/bridge support is not guaranteed. See [Vercel guide](VERCEL.md#limitations-and-when-to-use-a-vps).
 

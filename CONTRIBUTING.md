@@ -23,16 +23,17 @@ cp .env.example .env
 npm start
 ```
 
-No dependencies need installing — the service and both bridge clients use only their language's standard libraries. Node.js 18.17+ is required.
+Run `npm install` once — the service uses `better-sqlite3` and `pg`; both bridge clients still use only their language's standard libraries. Node.js 18.17+ is required.
 
 ## Before opening a pull request
 
 1. Keep changes focused. Do not rewrite the architecture without discussing it in an issue first.
-2. Run both smoke tests:
+2. Run all three test suites:
 
    ```bash
-   npm run smoke
+   npm test
    npm run smoke:localhost
+   npm run test:persistence
    ```
 
 3. If you changed the Dockerfile or `.dockerignore`, verify the image builds:

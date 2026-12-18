@@ -23,12 +23,12 @@ Missing or invalid keys return `401`. If neither auth mode is configured (and de
 
 ## Conventions
 
-- **TTL** — `ttl_seconds` is optional. When omitted, the preview lives for `DEFAULT_TTL_SECONDS` (300 by default). When supplied, it must be an integer within `[MIN_TTL_SECONDS, MAX_TTL_SECONDS]` (default 5–3600). Values below 1, non-integers, or values outside that range are rejected with `400` — they are never silently clamped. The response echoes the exact effective value. Both public and localhost modes use the same rules.
-- **Configuring lifetime** — set `DEFAULT_TTL_SECONDS`, `MIN_TTL_SECONDS`, and `MAX_TTL_SECONDS` in `.env`; no source changes are needed. For a 24-hour maximum use `MAX_TTL_SECONDS=86400`, subject to your hosting resources and provider policies. `/health` reports the effective values as `default_ttl_seconds`, `min_ttl_seconds`, and `max_ttl_seconds`.
+- **TTL** — `ttl_seconds` is optional. When omitted, the preview lives for `DEFAULT_TTL_SECONDS` (300 by default). When supplied, a positive integer must be within `[MIN_TTL_SECONDS, MAX_TTL_SECONDS]` (default 5–3600); out-of-range values are rejected with `400` and never silently clamped. `ttl_seconds: 0` creates an unlimited preview **only when** `MAX_TTL_SECONDS=0`; unlimited previews return `expires_at: null` and never expire automatically. Both modes use the same rules.
+- **Configuring lifetime** — set `DEFAULT_TTL_SECONDS`, `MIN_TTL_SECONDS`, and `MAX_TTL_SECONDS` in `.env`. There is no hardcoded maximum; any positive value is allowed, and `MAX_TTL_SECONDS=0` enables unlimited mode. Unlimited means no automatic expiry, not guaranteed uptime. `/health` reports the effective values plus `unlimited_ttl_enabled`.
 - **Subdomains** — generated as `pv-<8 chars>` from an unambiguous alphabet.
 - **Errors** — JSON like `{"error":"..."}`. Rate-limit errors also include `retry_after_seconds` and a `Retry-After` header.
 - **Ownership** — list/get/delete only expose previews created by the same key. Another key's preview looks like `404`.
-- **Expiry** — expired previews return `410` on API routes and `410 Gone` on the preview URL (HTML for browsers, JSON for API clients).
+- **Expiry** — expired previews return `410` on API routes and `410 Gone` on the preview URL (HTML for browsers, JSON for API clients). Unlimited previews have `expires_at: null` and do not expire automatically. Preview records are persisted and restored after restart.
 
 Status codes used by the API: `200`, `201`, `204`, `400`, `401`, `404`, `410`, `413`, `429`, `500`. Preview traffic can additionally return `403`, `502`, `504`, and `501` (localhost WebSockets).
 
@@ -148,6 +148,17 @@ Success `201` adds bridge fields:
   "bridge_command_python": "curl -fsSL https://p.example.com/bridge.py -o bridge.py && python3 bridge.py --server https://p.example.com --id pv-b3qmc659 --token YOUR_BRIDGE_TOKEN --port 3000"
 }
 ```
+
+### Unlimited preview (when `MAX_TTL_SECONDS=0`)
+
+```bash
+curl -X POST https://p.example.com/api/temp-preview \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"target_url":"https://example.com","ttl_seconds":0}'
+```
+
+Success `201` with `"ttl_seconds": 0` and `"expires_at": null`. No automatic expiry is scheduled.
 
 The bridge token is shown **only in this response**. Store it as a secret; it is saved server-side only as a SHA-256 hash. See the [Localhost Bridge Guide](BRIDGE.md).
 
@@ -365,6 +376,8 @@ Invoke-RestMethod -Method Delete `
   "default_ttl_seconds": 300,
   "min_ttl_seconds": 5,
   "max_ttl_seconds": 3600,
+  "unlimited_ttl_enabled": false,
+  "storage_backend": "sqlite",
   "uptime_seconds": 128,
   "timestamp": "2026-12-17T20:40:29.635Z"
 }
@@ -446,7 +459,7 @@ The bundled clients implement this protocol for you: `bridge/bridge.js` and `bri
 
 | Status | Meaning | Typical fix |
 |--------|---------|-------------|
-| `400` | Invalid JSON, missing `target_url`, bad `local_port`, `ttl_seconds` outside `[MIN_TTL_SECONDS, MAX_TTL_SECONDS]`, blocked or unresolvable target | Check the request body; use a public HTTP(S) target and a TTL within the configured range |
+| `400` | Invalid JSON, missing `target_url`, bad `local_port`, `ttl_seconds` outside `[MIN_TTL_SECONDS, MAX_TTL_SECONDS]`, `ttl_seconds:0` when unlimited mode is off, blocked or unresolvable target | Check the request body; use a public HTTP(S) target and a valid TTL |
 | `401` | Missing/invalid API key or bridge token | Send the exact key/token; check `auth_mode` in startup logs |
 | `404` | Preview missing or owned by another key | Create a new preview or use the right key |
 | `410` | Preview expired | Create a new preview |

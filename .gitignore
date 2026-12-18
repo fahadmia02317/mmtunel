@@ -28,6 +28,12 @@ venv/
 *.swp
 *.swo
 
+# Persistent local storage (SQLite)
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
 # Platform / tooling
 .vercel/
 .next/

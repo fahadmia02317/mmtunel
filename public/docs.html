@@ -219,7 +219,8 @@ footer{border-top:1px solid var(--border);padding:28px 24px 40px;color:var(--mut
     <p>Previews live for <strong><span id="ttlDefaultHuman">300 seconds</span></strong> by default on this deployment. Self-hosted installations set <code class="inline">DEFAULT_TTL_SECONDS</code>, <code class="inline">MIN_TTL_SECONDS</code> and <code class="inline">MAX_TTL_SECONDS</code> in <code class="inline">.env</code> — no source changes needed. The effective values here are <span id="ttlDefault">300</span> / <span id="ttlMin">5</span> / <span id="ttlMax">3600</span> seconds (default / minimum / maximum). The TTL is tracked as an exact expiration timestamp (<code class="inline">now + ttl_seconds</code>) returned as <code class="inline">expires_at</code>.</p>
     <ul>
       <li>Omitting <code class="inline">ttl_seconds</code> uses <code class="inline">DEFAULT_TTL_SECONDS</code> (<span id="ttlDefaultB">300</span> seconds on this deployment).</li>
-      <li>Values outside <code class="inline">MIN_TTL_SECONDS</code>–<code class="inline">MAX_TTL_SECONDS</code> (<span id="ttlMinB">5</span>–<span id="ttlMaxB">3600</span> seconds here) are <strong>rejected with 400</strong>; no preview is created with an unintended lifetime. Operators may raise <code class="inline">MAX_TTL_SECONDS</code> in <code class="inline">.env</code>, subject to their hosting resources and provider policies.</li>
+      <li>Positive values outside <code class="inline">MIN_TTL_SECONDS</code>–<code class="inline">MAX_TTL_SECONDS</code> (<span id="ttlMinB">5</span>–<span id="ttlMaxB">3600</span> seconds here) are <strong>rejected with 400</strong>; no preview is created with an unintended lifetime. There is no hardcoded maximum — operators may set any positive value in <code class="inline">.env</code>.</li>
+      <li>When <code class="inline">MAX_TTL_SECONDS=0</code>, unlimited mode is enabled: <code class="inline">ttl_seconds: 0</code> creates a preview with <code class="inline">expires_at: null</code> and no automatic expiry. Unlimited means no automatic expiry, not guaranteed uptime.</li>
       <li>A background sweeper plus a lazy check on each request delete expired routes immediately.</li>
       <li>After expiry the subdomain returns <code class="inline">410 Gone</code>; a never-existing subdomain returns <code class="inline">404</code>.</li>
       <li>Use <code class="inline">DELETE /api/temp-preview/{id}</code> to end a preview early and free its slot.</li>
@@ -409,13 +410,13 @@ python3 bridge.py --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRID
     </div>
     <p>Liveness probe for load balancers and uptime monitors. No authentication required.</p>
     <p>Example response — illustrative values, not live server data. Query <code class="inline">/health</code> for the current state.</p>
-    <pre class="code" data-highlight>{ "status": "ok", "service": "meldrix-temp-preview", "base_domain": "__DOMAIN__", "active_previews": 3, "default_ttl_seconds": __DEFAULT_TTL__, "min_ttl_seconds": __MIN_TTL__, "max_ttl_seconds": __MAX_TTL__, "uptime_seconds": 812, "timestamp": "2026-12-17T20:40:29.635Z" }</pre>
+    <pre class="code" data-highlight>{ "status": "ok", "service": "meldrix-temp-preview", "base_domain": "__DOMAIN__", "active_previews": 3, "default_ttl_seconds": __DEFAULT_TTL__, "min_ttl_seconds": __MIN_TTL__, "max_ttl_seconds": __MAX_TTL__, "unlimited_ttl_enabled": false, "storage_backend": "sqlite", "uptime_seconds": 812, "timestamp": "2026-12-17T20:40:29.635Z" }</pre>
 
     <div class="method-row" id="status">
       <span class="method-badge m-get">GET</span>
       <span class="ep-path">/status</span>
     </div>
-    <p>HTML health dashboard for this deployment. No authentication required. It polls <code class="inline">/health</code> every 10 seconds and shows overall state (Healthy / Degraded / Offline), service name, base domain, active previews, human-readable uptime, default/minimum/maximum TTL, and the last successful update time. Refresh and Copy JSON controls are included. Every displayed value comes from the live <code class="inline">/health</code> response — nothing is hardcoded in the page.</p>
+    <p>HTML health dashboard for this deployment. No authentication required. It polls <code class="inline">/health</code> every 10 seconds and shows overall state (Healthy / Degraded / Offline), service name, base domain, active previews, human-readable uptime, default/minimum/maximum TTL, unlimited-mode flag, storage backend, and the last successful update time. Refresh and Copy JSON controls are included. Every displayed value comes from the live <code class="inline">/health</code> response — nothing is hardcoded in the page.</p>
 
     <h2 id="response-schema">Response Schema</h2>
     <p>Successful creation returns <code class="inline">201 Created</code> with this object. The same shape is returned by <code class="inline">GET /api/temp-preview/{id}</code>.</p>
@@ -558,6 +559,8 @@ python3 bridge.py --server https://__DOMAIN__ --id pv-65gz4d93 --token YOUR_BRID
         default_ttl_seconds: DEFAULT_TTL,
         min_ttl_seconds: MIN_TTL,
         max_ttl_seconds: MAX_TTL,
+        unlimited_ttl_enabled: MAX_TTL === 0,
+        storage_backend: 'sqlite',
         uptime_seconds: 812,
         timestamp: '2026-12-13T18:38:29.618Z'
       },

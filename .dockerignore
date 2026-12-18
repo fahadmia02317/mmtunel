@@ -22,6 +22,12 @@ LICENSE
 docs/
 demo-localhost/
 
+# Persistent local data (mount a volume instead)
+data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
 # Generated / downloaded files
 page_index.html
 page_docs.html

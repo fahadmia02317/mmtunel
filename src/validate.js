@@ -89,4 +89,17 @@ async function recheckTarget(preview) {
   await resolveAndCheck(preview.hostname);
 }
 
-module.exports = { validateTargetUrl: validateTargetUrl, recheckTarget: recheckTarget, isPrivateIp: isPrivateIp, httpError: httpError };
+/**
+ * Resolve and validate a hostname, then return one validated IP to connect to.
+ * Connecting to the validated address (instead of letting Node resolve again)
+ * closes the DNS-rebinding TOCTOU gap. Returns null only when private-target
+ * testing is explicitly enabled.
+ */
+async function resolveForConnection(hostname) {
+  if (config.allowPrivateTargets) return null;
+  const ips = await resolveAndCheck(hostname);
+  if (!ips.length) throw httpError(400, 'target hostname could not be resolved');
+  return ips[0];
+}
+
+module.exports = { validateTargetUrl: validateTargetUrl, recheckTarget: recheckTarget, resolveForConnection: resolveForConnection, isPrivateIp: isPrivateIp, httpError: httpError };

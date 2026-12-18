@@ -33,7 +33,10 @@ function sendPreviewError(req, res, status, title, message) {
     else if (isMissing) heading = 'Preview not found';
     let explain = '';
     if (isExpired || isMissing) {
-      explain = '<p class="explain">Temporary previews on <code>*.' + escHtml(config.baseDomain) + '</code> are short-lived. This server uses a default lifetime of <b>' + config.defaultTtlSeconds + ' seconds</b> (minimum ' + config.minTtlSeconds + 's, maximum ' + config.maxTtlSeconds + 's). Once the preview expires, the subdomain is deleted automatically and this link stops working. Create a new preview to get a fresh link.</p>';
+      const ttlText = config.unlimitedTtl
+        ? 'This server allows unlimited previews with no automatic expiry.'
+        : 'This server uses a default lifetime of <b>' + config.defaultTtlSeconds + ' seconds</b> (minimum ' + config.minTtlSeconds + 's, maximum ' + config.maxTtlSeconds + 's).';
+      explain = '<p class="explain">Temporary previews on <code>*.' + escHtml(config.baseDomain) + '</code> are short-lived. ' + ttlText + ' Once a timed preview expires, the subdomain is deleted automatically and this link stops working. Create a new preview to get a fresh link.</p>';
     }
     const css = [
       '*{box-sizing:border-box;margin:0;padding:0}',
@@ -86,7 +89,7 @@ function buildHeaders(req, preview, isUpgrade) {
   const prior = req.headers['x-forwarded-for'];
   headers['x-forwarded-for'] = prior ? prior + ', ' + remote : remote;
   headers['x-preview-subdomain'] = preview.subdomain;
-  headers['x-preview-expires-at'] = new Date(preview.expiresAtMs).toISOString();
+  if (preview.expiresAtMs !== null) headers['x-preview-expires-at'] = new Date(preview.expiresAtMs).toISOString();
   delete headers['proxy-connection'];
   if (!isUpgrade) {
     delete headers.connection;
@@ -100,8 +103,9 @@ function buildHeaders(req, preview, isUpgrade) {
 }
 
 async function proxyHttp(req, res, preview) {
+  let pinnedIp;
   try {
-    await validate.recheckTarget(preview);
+    pinnedIp = await validate.resolveForConnection(preview.hostname);
   } catch (e) {
     sendPreviewError(req, res, 403, 'Forbidden', 'Target is no longer allowed.');
     return;
@@ -110,13 +114,28 @@ async function proxyHttp(req, res, preview) {
   const lib = target.protocol === 'https:' ? https : http;
   const options = {
     protocol: target.protocol,
-    hostname: target.hostname,
+    hostname: pinnedIp || target.hostname,
+    servername: target.hostname,
     port: target.port || (target.protocol === 'https:' ? 443 : 80),
     method: req.method,
     path: req.url || '/',
     headers: buildHeaders(req, preview, false)
   };
-  const proxyReq = lib.request(options, function(proxyRes) {
+  const proxyReq = lib.request(options, async function(proxyRes) {
+    if (proxyRes.statusCode >= 300 && proxyRes.statusCode < 400 && proxyRes.headers.location) {
+      let destination;
+      try { destination = new URL(proxyRes.headers.location, target).toString(); }
+      catch (e) { destination = null; }
+      let allowed = false;
+      if (destination) {
+        try { await validate.validateTargetUrl(destination); allowed = true; } catch (e) { allowed = false; }
+      }
+      if (!allowed) {
+        proxyRes.resume();
+        sendPreviewError(req, res, 403, 'Forbidden', 'Redirect destination is not allowed.');
+        return;
+      }
+    }
     const headers = Object.assign({}, proxyRes.headers);
     headers['x-preview-subdomain'] = preview.subdomain;
     applyNoCacheHeaders(headers);
@@ -130,12 +149,16 @@ async function proxyHttp(req, res, preview) {
   req.pipe(proxyReq);
 }
 
-function proxyUpgrade(req, socket, head, preview) {
+async function proxyUpgrade(req, socket, head, preview) {
+  let pinnedIp;
+  try { pinnedIp = await validate.resolveForConnection(preview.hostname); }
+  catch (e) { socket.destroy(); return; }
   const target = preview.targetUrlObj;
   const lib = target.protocol === 'https:' ? https : http;
   const options = {
     protocol: target.protocol,
-    hostname: target.hostname,
+    hostname: pinnedIp || target.hostname,
+    servername: target.hostname,
     port: target.port || (target.protocol === 'https:' ? 443 : 80),
     method: req.method,
     path: req.url || '/',

@@ -11,6 +11,7 @@ const validate = require('./validate');
 const proxy = require('./proxy');
 const crypto = require('crypto');
 const bridge = require('./bridge');
+const storage = require('./storage');
 
 const store = new PreviewStore();
 const startedAtMs = Date.now();
@@ -61,12 +62,11 @@ function extractPreviewSubdomain(host) {
   if (host.endsWith('.localhost')) return host.split('.')[0];
   return null;
 }
-function lookupPreview(subdomain) {
-  const existing = store.getIncludingExpired(subdomain);
+async function lookupPreview(subdomain) {
+  const existing = await store.getIncludingExpired(subdomain);
   if (!existing) return { state: 'missing' };
-  if (Date.now() >= existing.expiresAtMs) {
-    if (existing.mode === 'localhost') bridge.failPending(existing, 'Preview expired');
-    store.delete(subdomain);
+  if (existing.expiresAtMs !== null && Date.now() >= existing.expiresAtMs) {
+    await store.markExpired(subdomain);
     return { state: 'expired', entry: existing };
   }
   return { state: 'ok', entry: existing };
@@ -80,6 +80,8 @@ function injectConfig(html) {
     default_ttl_seconds: config.defaultTtlSeconds,
     min_ttl_seconds: config.minTtlSeconds,
     max_ttl_seconds: config.maxTtlSeconds,
+    unlimited_ttl_enabled: config.unlimitedTtl,
+    storage_backend: config.storageBackend,
     served_by_api: true
   };
   return String(html).replace(/window\.MP_CONFIG = \{[^}]*\};/, 'window.MP_CONFIG = ' + JSON.stringify(cfg) + ';');
@@ -135,17 +137,18 @@ async function handleCreatePreview(req, res) {
   const ttlRaw = body.ttl_seconds !== undefined ? body.ttl_seconds : body.ttlSeconds;
   if (ttlRaw !== undefined && ttlRaw !== null) {
     const n = Number(ttlRaw);
-    if (!Number.isSafeInteger(n) || n < 1) throw validate.httpError(400, 'ttl_seconds must be a positive integer');
-    if (n < config.minTtlSeconds) throw validate.httpError(400, 'ttl_seconds must be at least ' + config.minTtlSeconds + ' seconds');
-    if (n > config.maxTtlSeconds) throw validate.httpError(400, 'ttl_seconds must be at most ' + config.maxTtlSeconds + ' seconds');
+    if (!Number.isSafeInteger(n) || n < 0) throw validate.httpError(400, 'ttl_seconds must be a non-negative integer');
+    if (n === 0 && !config.unlimitedTtl) throw validate.httpError(400, 'ttl_seconds=0 requires MAX_TTL_SECONDS=0 (unlimited mode)');
+    if (n > 0 && n < config.minTtlSeconds) throw validate.httpError(400, 'ttl_seconds must be at least ' + config.minTtlSeconds + ' seconds');
+    if (n > 0 && config.maxTtlSeconds !== 0 && n > config.maxTtlSeconds) throw validate.httpError(400, 'ttl_seconds must be at most ' + config.maxTtlSeconds + ' seconds');
     ttl = n;
   }
-  store.sweepExpired();
-  if (store.size >= config.maxTotalPreviews) throw validate.httpError(429, 'global preview limit reached, try again shortly');
-  if (store.countByApiKeyId(identity.apiKeyId) >= config.maxConcurrentPerKey) {
+  await store.sweepExpired();
+  if ((await store.countActive()) >= config.maxTotalPreviews) throw validate.httpError(429, 'global preview limit reached, try again shortly');
+  if ((await store.countActiveByOwner(identity.apiKeyId)) >= config.maxConcurrentPerKey) {
     throw validate.httpError(429, 'per-key concurrent preview limit reached: max ' + config.maxConcurrentPerKey + ' active previews');
   }
-  const subdomain = store.generateSubdomain();
+  const subdomain = await store.generateSubdomain();
   const now = Date.now();
   const isLocalhost = body.mode === 'localhost' || body.local_port !== undefined || body.localPort !== undefined;
   if (isLocalhost) {
@@ -156,13 +159,16 @@ async function handleCreatePreview(req, res) {
     const bridgeToken = crypto.randomBytes(24).toString('hex');
     const targetUrl = 'http://' + localHostRaw + ':' + localPort;
     const entry = {
+      id: crypto.randomUUID(),
       subdomain: subdomain,
+      domainId: null,
+      status: 'active',
       targetUrl: targetUrl,
       targetUrlObj: new URL(targetUrl),
       hostname: localHostRaw,
       apiKeyId: identity.apiKeyId,
       createdAtMs: now,
-      expiresAtMs: now + ttl * 1000,
+      expiresAtMs: ttl === 0 ? null : now + ttl * 1000,
       ttlSeconds: ttl,
       mode: 'localhost',
       localPort: localPort,
@@ -170,7 +176,7 @@ async function handleCreatePreview(req, res) {
       bridgeTokenHash: bridge.hashToken(bridgeToken)
     };
     bridge.initEntry(entry);
-    store.create(entry);
+    await store.create(entry);
     const out = toPublic(entry);
     out.bridge_token = bridgeToken;
     out.bridge_command = 'curl -fsSL https://' + config.baseDomain + '/bridge.js -o bridge.js && node bridge.js --server https://' + config.baseDomain + ' --id ' + subdomain + ' --token ' + bridgeToken + ' --port ' + localPort;
@@ -181,30 +187,33 @@ async function handleCreatePreview(req, res) {
   const targetRaw = body.target_url || body.targetUrl || body.url;
   const checked = await validate.validateTargetUrl(targetRaw);
   const entry = {
+    id: crypto.randomUUID(),
     subdomain: subdomain,
+    domainId: null,
+    status: 'active',
     targetUrl: checked.urlObj.toString(),
     targetUrlObj: checked.urlObj,
     hostname: checked.hostname,
     apiKeyId: identity.apiKeyId,
     createdAtMs: now,
-    expiresAtMs: now + ttl * 1000,
+    expiresAtMs: ttl === 0 ? null : now + ttl * 1000,
     ttlSeconds: ttl,
     mode: 'public'
   };
   bridge.initEntry(entry);
-  store.create(entry);
+  await store.create(entry);
   sendJson(res, 201, toPublic(entry));
 }
 
 async function handleListPreviews(req, res) {
   const identity = await auth.authenticate(req);
-  const list = store.listByApiKeyId(identity.apiKeyId).map(toPublic);
+  const list = (await store.listActiveByOwner(identity.apiKeyId)).map(toPublic);
   sendJson(res, 200, { previews: list, count: list.length });
 }
 
 async function handleGetPreview(req, res, subdomain) {
   const identity = await auth.authenticate(req);
-  const result = lookupPreview(subdomain);
+  const result = await lookupPreview(subdomain);
   if (result.state === 'missing') throw validate.httpError(404, 'preview not found');
   if (result.state === 'expired') throw validate.httpError(410, 'preview expired');
   if (result.entry.apiKeyId !== identity.apiKeyId) throw validate.httpError(404, 'preview not found');
@@ -213,11 +222,11 @@ async function handleGetPreview(req, res, subdomain) {
 
 async function handleDeletePreview(req, res, subdomain) {
   const identity = await auth.authenticate(req);
-  const result = lookupPreview(subdomain);
+  const result = await lookupPreview(subdomain);
   if (result.state !== 'ok') throw validate.httpError(404, 'preview not found');
   if (result.entry.apiKeyId !== identity.apiKeyId) throw validate.httpError(404, 'preview not found');
   if (result.entry.mode === 'localhost') bridge.failPending(result.entry, 'Preview deleted');
-  store.delete(subdomain);
+  await store.delete(subdomain);
   sendJson(res, 200, { deleted: true, subdomain: subdomain });
 }
 
@@ -226,8 +235,8 @@ function getBridgeToken(req, urlObj) {
   if (headerToken) return String(headerToken);
   return urlObj.searchParams.get('token') || '';
 }
-function getBridgeEntry(req, urlObj, subdomain) {
-  const result = lookupPreview(subdomain);
+async function getBridgeEntry(req, urlObj, subdomain) {
+  const result = await lookupPreview(subdomain);
   if (result.state === 'missing') throw validate.httpError(404, 'preview not found');
   if (result.state === 'expired') throw validate.httpError(410, 'preview expired');
   if (result.entry.mode !== 'localhost') throw validate.httpError(400, 'preview is not a localhost bridge preview');
@@ -237,7 +246,7 @@ function getBridgeEntry(req, urlObj, subdomain) {
   return result.entry;
 }
 async function handleBridgePoll(req, res, subdomain, urlObj) {
-  const entry = getBridgeEntry(req, urlObj, subdomain);
+  const entry = await getBridgeEntry(req, urlObj, subdomain);
   bridge.pollStarted(entry);
   const heartbeat = setInterval(function() { bridge.touch(entry); }, 2000);
   if (heartbeat.unref) heartbeat.unref();
@@ -253,7 +262,7 @@ async function handleBridgePoll(req, res, subdomain, urlObj) {
   try {
     const task = await bridge.waitForTask(entry, config.bridgePollTimeoutMs);
     if (!task) {
-      const check = lookupPreview(subdomain);
+      const check = await lookupPreview(subdomain);
       if (check.state === 'expired') throw validate.httpError(410, 'preview expired');
       res.writeHead(204, { 'cache-control': 'no-store' });
       res.end();
@@ -265,7 +274,7 @@ async function handleBridgePoll(req, res, subdomain, urlObj) {
   }
 }
 async function handleBridgeResult(req, res, subdomain, urlObj) {
-  const entry = getBridgeEntry(req, urlObj, subdomain);
+  const entry = await getBridgeEntry(req, urlObj, subdomain);
   const body = await readJsonBody(req, 15728640);
   if (!body.reqId) throw validate.httpError(400, 'reqId is required');
   const ok = bridge.submitResult(entry, body);
@@ -280,7 +289,7 @@ async function handleRequest(req, res) {
       proxy.sendPreviewError(req, res, 404, 'Not Found', 'This preview subdomain does not exist.');
       return;
     }
-    const result = lookupPreview(subdomain);
+    const result = await lookupPreview(subdomain);
     if (result.state === 'ok') {
       if (result.entry.mode === 'localhost') { await proxy.proxyViaBridge(req, res, result.entry); return; }
       await proxy.proxyHttp(req, res, result.entry); return;
@@ -297,7 +306,7 @@ async function handleRequest(req, res) {
   const pathname = urlObj.pathname;
   try {
     if (req.method === 'GET' && pathname === '/health') {
-      sendJson(res, 200, { status: 'ok', service: 'meldrix-temp-preview', base_domain: config.baseDomain, active_previews: store.size, default_ttl_seconds: config.defaultTtlSeconds, min_ttl_seconds: config.minTtlSeconds, max_ttl_seconds: config.maxTtlSeconds, uptime_seconds: Math.floor((Date.now() - startedAtMs) / 1000), timestamp: new Date().toISOString() });
+      sendJson(res, 200, { status: 'ok', service: 'meldrix-temp-preview', base_domain: config.baseDomain, active_previews: await store.countActive(), default_ttl_seconds: config.defaultTtlSeconds, min_ttl_seconds: config.minTtlSeconds, max_ttl_seconds: config.maxTtlSeconds, unlimited_ttl_enabled: config.unlimitedTtl, storage_backend: config.storageBackend, uptime_seconds: Math.floor((Date.now() - startedAtMs) / 1000), timestamp: new Date().toISOString() });
       return;
     }
     if (req.method === 'GET' && pathname === '/') {
@@ -345,7 +354,7 @@ server.on('upgrade', async function(req, socket, head) {
     const host = getHost(req);
     const subdomain = extractPreviewSubdomain(host);
     if (subdomain === null || !subdomain || subdomain.indexOf('.') !== -1) { socket.destroy(); return; }
-    const result = lookupPreview(subdomain);
+    const result = await lookupPreview(subdomain);
     if (result.state === 'expired') {
       socket.write('HTTP/1.1 410 Gone\r\nContent-Type: text/plain\r\nContent-Length: 16\r\nConnection: close\r\n\r\nPreview expired');
       socket.end();
@@ -361,34 +370,36 @@ server.on('upgrade', async function(req, socket, head) {
       socket.end();
       return;
     }
-    try { await validate.recheckTarget(result.entry); } catch (e) { socket.destroy(); return; }
-    proxy.proxyUpgrade(req, socket, head, result.entry);
+    await proxy.proxyUpgrade(req, socket, head, result.entry);
   } catch (e) {
     socket.destroy();
   }
 });
 
 const cleanupTimer = setInterval(function() {
-  const nowMs = Date.now();
-  for (const entry of store.map.values()) {
-    if (nowMs >= entry.expiresAtMs && entry.mode === 'localhost') bridge.failPending(entry, 'Preview expired');
-  }
-  const removed = store.sweepExpired();
-  if (removed > 0) console.log('[cleanup] removed ' + removed + ' expired preview(s)');
+  store.sweepExpired().then(function(removed) {
+    if (removed > 0) console.log('[cleanup] marked ' + removed + ' preview(s) expired');
+  }).catch(function(err) { console.error('[cleanup] failed:', err); });
 }, config.cleanupIntervalMs);
 if (cleanupTimer.unref) cleanupTimer.unref();
 
-server.listen(config.port, config.host, function() {
-  console.log('meldrix-temp-preview listening on http://' + config.host + ':' + config.port);
-  console.log('base_domain=' + config.baseDomain + ' default_ttl=' + config.defaultTtlSeconds + 's min_ttl=' + config.minTtlSeconds + 's max_ttl=' + config.maxTtlSeconds + 's');
-  console.log('auth_mode=' + (config.apiKeyValidateUrl ? 'remote-validate-url' : (config.apiKeys.size ? 'local-api-keys' : (config.allowUnauthenticatedDev ? 'dev-anon' : 'MISCONFIGURED-no-keys'))));
-  console.log('allow_private_targets=' + config.allowPrivateTargets + ' max_concurrent_per_key=' + config.maxConcurrentPerKey + ' rate_per_min=' + config.rateLimitPerMinute);
-});
+async function bootstrap() {
+  const adapter = await storage.createAdapter(config);
+  await store.init(adapter);
+  server.listen(config.port, config.host, function() {
+    console.log('meldrix-temp-preview listening on http://' + config.host + ':' + config.port);
+    console.log('base_domain=' + config.baseDomain + ' default_ttl=' + config.defaultTtlSeconds + 's min_ttl=' + config.minTtlSeconds + 's max_ttl=' + config.maxTtlSeconds + 's');
+    console.log('storage_backend=' + config.storageBackend + ' unlimited_ttl=' + config.unlimitedTtl);
+    console.log('auth_mode=' + (config.apiKeyValidateUrl ? 'remote-validate-url' : (config.apiKeys.size ? 'local-api-keys' : (config.allowUnauthenticatedDev ? 'dev-anon' : 'MISCONFIGURED-no-keys'))));
+    console.log('allow_private_targets=' + config.allowPrivateTargets + ' max_concurrent_per_key=' + config.maxConcurrentPerKey + ' rate_per_min=' + config.rateLimitPerMinute);
+  });
+}
+bootstrap().catch(function(err) { console.error('startup failed:', err); process.exit(1); });
 
 function stopServer(signal) {
   console.log('received ' + signal + ', stopping');
   clearInterval(cleanupTimer);
-  server.close(function() { process.exit(0); });
+  server.close(function() { store.close().finally(function(){ process.exit(0); }); });
   setTimeout(function(){ process.exit(0); }, 5000).unref();
 }
 process.on('SIGTERM', function(){ stopServer('SIGTERM'); });

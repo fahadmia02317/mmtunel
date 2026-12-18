@@ -1,7 +1,7 @@
 {
   "name": "meldrix-temp-preview",
   "version": "1.0.0",
-  "description": "Standalone temporary preview tunnel for Meldrix. Configurable TTL (5-minute default), API-key only, no CLI/login, auto-subdomains on a configurable wildcard domain",
+  "description": "Self-hosted temporary preview tunnel with persistent SQLite/PostgreSQL storage, configurable TTL and unlimited mode. API-key only, no CLI/login.",
   "main": "src/server.js",
   "type": "commonjs",
   "scripts": {
@@ -9,10 +9,15 @@
     "dev": "node --watch src/server.js",
     "smoke": "node scripts/smoke-test.js",
     "test": "node scripts/smoke-test.js",
-    "smoke:localhost": "node scripts/localhost-smoke.js"
+    "smoke:localhost": "node scripts/localhost-smoke.js",
+    "test:persistence": "node scripts/persistence-test.js"
   },
   "engines": {
     "node": ">=18.17"
   },
-  "license": "MIT"
+  "license": "MIT",
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "pg": "^8.23.1"
+  }
 }

@@ -12,7 +12,7 @@ This guide deploys the existing root `Dockerfile` to Vercel using GitHub reposit
 | TLS | Terminated at the Vercel edge; no cert setup in the container |
 | WebSocket upgrades | **Not verified** — Vercel's container docs do not guarantee raw HTTP Upgrade passthrough. Use a VPS/Docker host if you need it |
 | Localhost bridge | **Best-effort only** — long-polls and in-memory queues are tied to one instance; idle scale-down and multiple instances break affinity. Use a VPS/Docker host for reliable bridge mode |
-| In-memory state | Not durable across instances or scale-down |
+| SQLite state | Not durable — container filesystem is ephemeral; use PostgreSQL for persistence |
 
 ## Before you start
 
@@ -72,13 +72,15 @@ Recommended additions:
 | `HOST` | `0.0.0.0` | Listen on all interfaces inside the container |
 | `DEFAULT_TTL_SECONDS` | `300` | 5-minute default for Meldrix compatibility |
 | `MIN_TTL_SECONDS` | `5` | Shortest allowed TTL; below this returns 400 |
-| `MAX_TTL_SECONDS` | `3600` | Longest allowed TTL; above this returns 400. `86400` allows 24h but is not durable with scale-to-zero |
+| `MAX_TTL_SECONDS` | `3600` | Longest allowed TTL; `0` enables unlimited mode. Any positive value allowed |
 | `RATE_LIMIT_PER_MINUTE` | `30` | Per-key creation limit |
 | `MAX_CONCURRENT_PER_KEY` | `5` | Per-key active cap |
 | `MAX_TOTAL_PREVIEWS` | `1000` | Global cap — lower it on Hobby |
 | `TRUST_PROXY` | `false` initially | Set `true` only if host routing fails (see troubleshooting) |
 | `ALLOW_PRIVATE_TARGETS` | `false` | Keep SSRF protection on |
 | `ALLOW_UNAUTHENTICATED_DEV` | `false` | Never enable in production |
+| `STORAGE_BACKEND` | `postgres` | Required for persistence across Vercel instances; SQLite is ephemeral here |
+| `DATABASE_URL` | your Postgres URL | Required when `STORAGE_BACKEND=postgres` |
 
 Apply variables to **Production** (and Preview if you want branch deployments to work). Never put real keys in the repository or in `vercel.json`.
 
@@ -162,8 +164,8 @@ If you get `401`, check that `API_KEYS` was set for the **Production** environme
 Vercel's container runtime is powerful but different from a long-running server:
 
 - **Beta runtime** — container support is in beta on all plans; behaviour and limits can change.
-- **Scale-to-zero** — instances with no traffic scale down after 5 minutes in production and 30 seconds in preview, with a 30-second `SIGTERM` grace period. This app handles `SIGTERM`, but its in-memory previews are lost when an instance stops. A preview created and then left idle can disappear before its TTL ends.
-- **No shared state** — if Vercel starts multiple instances, a preview created on one instance is not visible on another. There is no Redis or shared store in this project.
+- **Scale-to-zero** — instances with no traffic scale down after 5 minutes in production and 30 seconds in preview, with a 30-second `SIGTERM` grace period. This app handles `SIGTERM` and persists previews, but SQLite data on the ephemeral filesystem is lost. Use PostgreSQL for durable previews.
+- **Shared state requires PostgreSQL** — set `STORAGE_BACKEND=postgres` and `DATABASE_URL`. SQLite writes to the container filesystem and is lost on scale-down. Even with PostgreSQL, bridge queues and rate windows remain process-local.
 - **Localhost bridge** — bridge long-polls (25s) fit under the 300s function duration, but task queues live in one process. Bridge mode on Vercel is best-effort; use a single VPS or Docker container for reliable bridging.
 - **WebSocket proxying** — Vercel's container documentation does not guarantee raw HTTP Upgrade passthrough. Public-mode WebSocket proxying is unverified on Vercel; use a VPS/Docker host if you need it.
 - **Resource limits** — Hobby included usage is finite (see above). Heavy preview traffic consumes data transfer, invocations, and CPU. Domain costs are separate.
@@ -179,5 +181,5 @@ Vercel's container runtime is powerful but different from a long-running server:
 | App returns 404 on every path | `PORT` must be `80` on Vercel |
 | Preview URLs return Vercel 404 | Wildcard domain not added or DNS not pointing to the project |
 | `401` on create | `API_KEYS` missing for the Production environment |
-| Preview works once then 404s | Instance scaled down or a different instance handled the request — in-memory state is not shared |
+| Preview works once then 404s | SQLite on ephemeral filesystem, or no shared Postgres state |
 | Bridge disconnects | Expected on scale-to-zero/multi-instance; use a VPS |

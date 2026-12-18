@@ -13,27 +13,28 @@ Licensed under the [MIT License](LICENSE). Commercial use, modification, distrib
 | **Public URL reverse proxy** | A reachable `http(s)` URL (staging server, Vercel preview, Cloudflare Tunnel, etc.) | `https://pv-<random>.<your-domain>` that reverse-proxies to it, including WebSocket upgrades |
 | **Localhost bridge** | A local port on your machine | The same kind of temporary URL, served through a lightweight outbound bridge client you run locally |
 
-Both modes create an automatic temporary subdomain, expire automatically after a configurable lifetime (300 seconds by default), and are created with a single authenticated API request.
+Both modes create an automatic temporary subdomain, can expire after a configurable lifetime (300 seconds by default) or run with no automatic expiry at all, and are created with a single authenticated API request. Preview records are persisted, so they survive application restarts.
 
 ## Features
 
 - **Public URL reverse proxy** — HTTP methods, bodies, headers, status codes, and WebSocket upgrades are forwarded.
 - **Localhost bridge** — expose a local dev server without installing packages; Node.js and Python 3 clients use only their standard libraries.
 - **Automatic temporary subdomains** — `pv-<random>` on your own wildcard domain.
-- **Configurable TTL** — default 300s; self-hosters set their own minimum and maximum via environment variables, up to 24 hours with `MAX_TTL_SECONDS=86400`.
+- **Configurable TTL** — default 300s; any positive maximum, or `MAX_TTL_SECONDS=0` for unlimited previews with no automatic expiry.
 - **API-key authentication** — local key store or remote validation endpoint.
-- **Docker deployment** — small Alpine-based image, non-root user, built-in healthcheck.
-- **Automatic expiration and cleanup** — expired previews are deleted from memory and return `410 Gone`.
+- **Docker deployment** — Debian-slim based image with persistent data volume, non-root user, built-in healthcheck.
+- **Persistent storage** — SQLite by default (single instance), PostgreSQL for shared multi-instance state. Previews survive restarts.
 - **No mandatory dashboard, signup, or subscription** — one API call is enough.
 - **You stay in control** — your deployment, your keys, your domain, your limits.
 
 ## Quick start (local)
 
-Requires Node.js 18.17 or newer. There are no npm dependencies to install.
+Requires Node.js 18.17 or newer. Install dependencies once before the first run.
 
 ```bash
 git clone https://github.com/fahadmia02317/mmtunel.git
 cd mmtunel
+npm install
 cp .env.example .env
 # Edit .env: set API_KEYS to a long random value and BASE_DOMAIN to your domain.
 npm start
@@ -95,7 +96,11 @@ Every variable below is read by `src/config.js`. All are optional; the defaults 
 | `BASE_DOMAIN` | `p.example.com` | Preview apex domain | Set to your own domain, e.g. `p.example.com` | Optional |
 | `DEFAULT_TTL_SECONDS` | `300` | Lifetime used when a request omits `ttl_seconds` | Keep 300 for Meldrix compatibility | Optional |
 | `MIN_TTL_SECONDS` | `5` | Shortest allowed requested TTL; below this returns `400` | Keep small; tests lower it locally | Optional |
-| `MAX_TTL_SECONDS` | `3600` | Longest allowed requested TTL; above this returns `400` | 3600 default; use `86400` for 24h, subject to hosting limits | Optional |
+| `MAX_TTL_SECONDS` | `3600` | Longest allowed TTL; `0` means unlimited (no automatic expiry) | Any positive value, or `0` for unlimited | Optional |
+| `STORAGE_BACKEND` | `sqlite` | `sqlite` (single instance) or `postgres` (shared state) | Use `postgres` for multiple replicas | Optional |
+| `SQLITE_PATH` | `./data/previews.sqlite` | SQLite database file path | Mount `data/` as a persistent volume | Optional |
+| `DATABASE_URL` | empty | PostgreSQL connection string | Required when `STORAGE_BACKEND=postgres` | Conditional |
+| `EXPIRED_RETENTION_MS` | `86400000` | How long expired records remain before deletion | Keep default unless storage is constrained | Optional |
 | `API_KEYS` | empty | Comma-separated local key store (Mode A) | Set a long random key, or use Mode B | One auth mode required |
 | `API_KEY_VALIDATE_URL` | empty | Remote key validation endpoint (Mode B, takes precedence) | Use if your backend owns key issuance | One auth mode required |
 | `API_KEY_VALIDATE_TIMEOUT_MS` | `3000` | Timeout for Mode B calls | Keep default | Optional |
@@ -121,31 +126,48 @@ Every variable below is read by `src/config.js`. All are optional; the defaults 
 
 ## Preview lifetime (TTL)
 
-Lifetime is fully controlled by the three environment variables above. Nothing is hardcoded to 300 seconds in the request path, error pages, cleanup loop, or bridge lifecycle.
+Lifetime is fully controlled by environment variables. There is no hardcoded maximum.
 
 - Omit `ttl_seconds` and the preview lives for `DEFAULT_TTL_SECONDS` (300 by default).
-- Supply `ttl_seconds` and it must be an integer between `MIN_TTL_SECONDS` (5) and `MAX_TTL_SECONDS` (3600). Out-of-range, zero, negative, fractional, or non-numeric values return `400` with a clear message. **No preview is created with a silently adjusted lifetime.**
-- The same rules apply to public URL mode and localhost bridge mode. `expires_at`, the cleanup sweeper, expired-preview `410 Gone` responses, and bridge termination all use the effective TTL.
-- `/health` reports `default_ttl_seconds`, `min_ttl_seconds`, and `max_ttl_seconds` so you can confirm the running configuration.
-- Invalid environment values (non-integers, `MIN_TTL_SECONDS` greater than `MAX_TTL_SECONDS`, or a default outside the range) make the service fail at startup with an explicit error instead of guessing.
+- Supply a positive `ttl_seconds` and it must be at least `MIN_TTL_SECONDS` (5) and at most `MAX_TTL_SECONDS` (3600 by default). Out-of-range values return `400` — never silently clamped.
+- Set `MAX_TTL_SECONDS=0` to allow unlimited previews. In unlimited mode, `ttl_seconds: 0` (or `DEFAULT_TTL_SECONDS=0`) creates a preview with `expires_at: null` and no automatic expiry. Positive TTLs still work normally.
+- **Unlimited means no automatic expiry, not guaranteed uptime.** Availability still depends on your host, network, DNS and TLS.
+- The same rules apply to public URL and localhost bridge modes.
+- `/health` reports `default_ttl_seconds`, `min_ttl_seconds`, `max_ttl_seconds` and `unlimited_ttl_enabled`.
+- Invalid environment values fail at startup with an explicit error.
 
-Example — 24-hour maximum for a self-hosted instance:
+Example — unlimited self-hosted instance:
 
 ```bash
 # .env
-DEFAULT_TTL_SECONDS=3600
-MIN_TTL_SECONDS=30
-MAX_TTL_SECONDS=86400
+DEFAULT_TTL_SECONDS=0
+MIN_TTL_SECONDS=5
+MAX_TTL_SECONDS=0
 ```
 
 ```bash
 curl -X POST https://p.example.com/api/temp-preview \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"target_url":"https://example.com","ttl_seconds":86400}'
+  -d '{"target_url":"https://example.com","ttl_seconds":0}'
 ```
 
-Longer previews keep entries in memory and bridge connections open longer. Choose values your RAM, concurrent-preview caps, and hosting provider's request-duration and fair-use policies can support. On Vercel, idle instances scale down after five minutes, so long TTLs are not durable there — see the [Vercel guide](docs/VERCEL.md#limitations-and-when-to-use-a-vps).
+## Persistent storage and restarts
+
+Preview records are stored in a database, not only in memory. On startup the service restores active records and marks already-expired ones as expired (`410 Gone`) rather than active.
+
+| Backend | `STORAGE_BACKEND` | Use case |
+|---------|-------------------|----------|
+| SQLite (default) | `sqlite` | Single process on a PC or VPS. File at `SQLITE_PATH`. Do **not** run multiple replicas against one SQLite file. |
+| PostgreSQL | `postgres` | Multiple replicas sharing state. Set `DATABASE_URL`. |
+
+Persisted fields: preview id, subdomain, target URL, domain id, creation time, expiry, owner/API-key identity, mode, status, local port/host and bridge token hash. Bridge queues, poll waiters and timers stay process-local by design.
+
+With Docker, mount the data directory so previews survive container replacement:
+
+```bash
+docker run --env-file .env -p 8080:8080 -v tunnel-data:/app/data meldrix-tunnel
+```
 
 ## Deployment
 
@@ -159,14 +181,14 @@ The existing GitHub Actions workflow builds the root `Dockerfile`, pushes a comm
 - API keys are accepted via `Authorization: Bearer`, `X-API-Key`, or `X-Meldrix-API-Key`.
 - Keys are hashed with SHA-256 (truncated to 32 hex characters) for internal identity; raw keys are never stored in preview records. Remote validation positives are cached for 60 seconds.
 - Bridge tokens are 24 random bytes (48 hex characters), stored only as full SHA-256 hashes, and compared with a constant-time check. They are returned once at creation.
-- `target_url` validation blocks non-HTTP(S) schemes, embedded credentials, blocked hostnames/suffixes, the preview domain itself, and private/reserved IP ranges (IPv4 and IPv6). DNS is resolved at creation and rechecked before each proxied request and WebSocket upgrade.
+- `target_url` validation blocks non-HTTP(S) schemes, embedded credentials, blocked hostnames/suffixes, the preview domain itself, and private/reserved IP ranges (IPv4 and IPv6). DNS is resolved at creation and rechecked before each proxied request and WebSocket upgrade. Outbound connections are pinned to the validated IP (with original Host/SNI preserved) to reduce DNS-rebinding TOCTOU risk. Redirect destinations are validated; unsafe redirects return `403`.
 - Rate limiting (sliding 60s window), per-key concurrent cap, and global cap protect creation.
 - `TRUST_PROXY` must only be enabled behind a trusted reverse proxy.
-- **Residual risk:** DNS is checked at creation and again per request, but a hostile hostname can still rebind between check and connect (TOCTOU). See [Security notes](docs/DEPLOYMENT.md#security-notes).
+- **Residual risk:** connections are pinned to a validated IP, which greatly reduces but does not mathematically eliminate rebinding risk (for example fast-flux DNS or a hostile upstream). See [Security notes](docs/DEPLOYMENT.md#security-notes).
 
 ## Architecture and limitations
 
-- State is an in-memory `Map`. No database is required, but **restarts drop active previews** and **multiple replicas do not share state**. A preview created on replica A is not visible on replica B; scaling out requires a shared store plus sticky routing by subdomain.
+- Preview records are persisted in SQLite (single instance) or PostgreSQL (shared). Restarts restore active previews; expired ones are restored as expired. SQLite does not support multiple replicas safely; PostgreSQL does, but bridge long-polls still require sticky routing by subdomain.
 - The Node service speaks plain HTTP. Put Cloudflare, nginx, or a platform edge in front for TLS.
 - Public URL mode supports WebSocket upgrades. Localhost bridge mode buffers bodies and does **not** support WebSockets or streaming (`501`).
 - On Vercel, the container runtime is in beta, instances scale down when idle, and state is not durable — see [Vercel limitations](docs/VERCEL.md#limitations-and-when-to-use-a-vps).
@@ -176,7 +198,8 @@ The existing GitHub Actions workflow builds the root `Dockerfile`, pushes a comm
 ```
 src/config.js       environment loading and defaults
 src/validate.js     target_url validation and SSRF checks
-src/store.js        in-memory preview store, slug generation, expiry sweep
+src/store.js        DB-backed preview store, slug generation, expiry sweep
+src/storage/        SQLite and PostgreSQL adapters, schema and migration
 src/auth.js         API-key extraction, local/remote validation, rate limiting
 src/proxy.js        HTTP reverse proxy, WebSocket upgrade proxy, bridge proxying
 src/bridge.js       bridge task queue, token checks, online detection
@@ -198,6 +221,7 @@ npm run dev            # run with --watch
 npm run smoke          # public-mode end-to-end smoke test
 npm run smoke:localhost # localhost-bridge end-to-end smoke test
 npm test               # alias for the public-mode smoke test
+npm run test:persistence # unlimited TTL, restart restore, security regressions
 ```
 
 Both smoke tests start their own server and target on loopback, so they set `ALLOW_PRIVATE_TARGETS=true` internally. That flag is for tests only.

@@ -102,7 +102,7 @@ Open `preview_url` from any browser or device. With the demo app, the landing pa
 
 - **Ctrl+C** in the bridge terminal stops it early. Visitors then get `502 Bridge Offline` immediately instead of hanging.
 - **Delete the preview** via `DELETE /api/temp-preview/<subdomain>`; pending bridge requests are failed and the bridge exits on its next poll.
-- **Automatic expiration** — at `expires_at` the preview, token, and bridge connection all end. The bridge notices on its next poll and exits by itself. After expiry the preview URL returns `410 Gone`. Every preview gets a fresh subdomain and token. The lifetime is the same configurable TTL used by public mode: `DEFAULT_TTL_SECONDS` (300 by default) when `ttl_seconds` is omitted, otherwise a value within `MIN_TTL_SECONDS`–`MAX_TTL_SECONDS` (5–3600 by default, rejections return `400`).
+- **Automatic expiration** — at `expires_at` the preview, token, and bridge connection all end. The bridge notices on its next poll and exits by itself. After expiry the preview URL returns `410 Gone`. Every preview gets a fresh subdomain and token. The lifetime is the same configurable TTL used by public mode: `DEFAULT_TTL_SECONDS` (300 by default) when omitted, a positive value within `MIN_TTL_SECONDS`–`MAX_TTL_SECONDS`, or `ttl_seconds: 0` with `MAX_TTL_SECONDS=0` for an unlimited preview (`expires_at: null`, no automatic expiry). Unlimited means no automatic expiry, not guaranteed uptime.
 
 ## Limits and unsupported features
 
@@ -111,7 +111,7 @@ Open `preview_url` from any browser or device. With the demo app, the landing pa
 - **WebSocket upgrades are not supported** in localhost mode. A visitor upgrade attempt returns `501 Not Implemented`. Use public URL mode for WebSocket-heavy apps.
 - One bridge process per preview URL. Each preview needs its own API call and its own token.
 - Bridge online detection uses `BRIDGE_OFFLINE_AFTER_MS` (default 5000). Long-poll waits up to `BRIDGE_POLL_TIMEOUT_MS` (default 25000); visitor requests wait up to `BRIDGE_REQUEST_TIMEOUT_MS` (default 30000). On platforms with short request-duration limits, lower the poll timeout accordingly.
-- On multi-instance or scale-to-zero hosting (for example Vercel containers), bridge mode is best-effort: long-polls and in-memory task queues are tied to one process. A VPS or a single long-running Docker container is the reliable choice.
+- On multi-instance or scale-to-zero hosting (for example Vercel containers), bridge mode is best-effort: long-polls and in-memory task queues are tied to one process even when PostgreSQL shares preview records. A VPS or a single long-running Docker container is the reliable choice.
 
 ## Troubleshooting
 
