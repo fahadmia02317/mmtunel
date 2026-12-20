@@ -191,6 +191,46 @@ async function proxyUpgrade(req, socket, head, preview) {
 }
 
 
+// A visitor request streams when it asks for Server-Sent Events, or when it
+// is an OpenAI-style JSON API call with "stream": true (LM Studio, Ollama,
+// vLLM, llama.cpp ...). Everything else keeps the original buffered path.
+function wantsBridgeStream(req, bodyBuffer) {
+  const accept = String(req.headers.accept || '').toLowerCase();
+  if (accept.indexOf('text/event-stream') !== -1) return true;
+  const contentType = String(req.headers['content-type'] || '').toLowerCase();
+  if (contentType.indexOf('application/json') === -1 || !bodyBuffer.length) return false;
+  try {
+    const parsed = JSON.parse(bodyBuffer.toString('utf8'));
+    return Boolean(parsed) && typeof parsed === 'object' && parsed.stream === true;
+  } catch (e) {
+    return false;
+  }
+}
+
+const HOP_BY_HOP = ['connection', 'keep-alive', 'transfer-encoding', 'te', 'trailer', 'upgrade', 'proxy-connection', 'content-length'];
+function bridgeResponseHeaders(rawHeaders, streaming) {
+  const out = {};
+  for (const name of Object.keys(rawHeaders || {})) {
+    const lower = String(name).toLowerCase();
+    if (HOP_BY_HOP.indexOf(lower) !== -1) continue;
+    if (!/^[!#$%&'*+\-.^_`|~0-9a-z]+$/.test(lower)) continue;
+    const value = rawHeaders[name];
+    if (Array.isArray(value)) out[lower] = value.map(function(v) { return String(v); });
+    else if (value !== undefined && value !== null) out[lower] = String(value);
+  }
+  out['x-preview-via'] = 'localhost-bridge';
+  if (streaming) {
+    // Tell every proxy in front of us (nginx, CDNs) not to buffer the stream.
+    out['x-accel-buffering'] = 'no';
+  }
+  applyNoCacheHeaders(out);
+  return out;
+}
+function bridgeStatus(status) {
+  const n = Number(status);
+  return Number.isInteger(n) && n >= 100 && n <= 599 ? n : 502;
+}
+
 async function proxyViaBridge(req, res, preview) {
   const bridge = require('./bridge');
   const config = require('./config');
@@ -215,34 +255,110 @@ async function proxyViaBridge(req, res, preview) {
     sendPreviewError(req, res, 413, 'Payload Too Large', 'Request body exceeds the localhost bridge limit.');
     return;
   }
+  const bodyBuffer = Buffer.concat(chunks);
   const headers = Object.assign({}, req.headers);
   headers.host = preview.targetUrlObj.host;
-  delete headers.connection;
-  delete headers['content-length'];
+  // The body is re-framed by the bridge: forwarding the visitor's
+  // transfer-encoding alongside a fresh content-length makes local servers
+  // reject the request with 400.
+  for (const name of HOP_BY_HOP) delete headers[name];
+  const streaming = wantsBridgeStream(req, bodyBuffer);
   const task = {
     reqId: crypto.randomBytes(12).toString('hex'),
     method: req.method,
     path: req.url || '/',
     headers: headers,
-    bodyBase64: Buffer.concat(chunks).toString('base64')
+    bodyBase64: bodyBuffer.toString('base64')
   };
-  let result;
-  try {
-    result = await bridge.enqueueAndWait(preview, task, config.bridgeRequestTimeoutMs);
-  } catch (err) {
-    const status = err.statusCode || 502;
-    sendPreviewError(req, res, status, status === 504 ? 'Bridge Timeout' : 'Bridge Error', err.message || 'Localhost bridge failed.');
+  if (!streaming) {
+    let result;
+    try {
+      result = await bridge.enqueueAndWait(preview, task, config.bridgeRequestTimeoutMs);
+    } catch (err) {
+      const status = err.statusCode || 502;
+      sendPreviewError(req, res, status, status === 504 ? 'Bridge Timeout' : 'Bridge Error', err.message || 'Localhost bridge failed.');
+      return;
+    }
+    const body = Buffer.from(result.bodyBase64 || '', 'base64');
+    const respHeaders = bridgeResponseHeaders(result.headers, false);
+    respHeaders['content-length'] = String(body.length);
+    res.writeHead(bridgeStatus(result.status), respHeaders);
+    res.end(body);
     return;
   }
-  const body = Buffer.from(result.bodyBase64 || '', 'base64');
-  const respHeaders = Object.assign({}, result.headers || {});
-  delete respHeaders.connection;
-  delete respHeaders['transfer-encoding'];
-  respHeaders['content-length'] = String(body.length);
-  respHeaders['x-preview-via'] = 'localhost-bridge';
-  applyNoCacheHeaders(respHeaders);
-  res.writeHead(result.status || 502, respHeaders);
-  res.end(body);
+
+  // Streaming: headers go out the moment the local app sends them, then each
+  // chunk is written and flushed as it arrives. Idle timeout only (reset per
+  // chunk in bridge.js); total streamed bytes stay capped.
+  task.stream = true;
+  await new Promise(function(resolve) {
+    let headSent = false;
+    let finished = false;
+    let streamedBytes = 0;
+    let cancel = function() {};
+    function finish() {
+      if (finished) return;
+      finished = true;
+      resolve();
+    }
+    const handlers = {
+      onHead: function(status, rawHeaders) {
+        if (finished || headSent) return;
+        headSent = true;
+        if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
+        res.writeHead(bridgeStatus(status), bridgeResponseHeaders(rawHeaders, true));
+        if (res.flushHeaders) res.flushHeaders();
+      },
+      onChunk: function(buf) {
+        if (finished || !headSent) return false;
+        streamedBytes += buf.length;
+        if (streamedBytes > config.bridgeMaxBodyBytes) {
+          // Same byte ceiling as buffered bridge responses. Headers are long
+          // gone, so the only honest signal left is to cut the stream.
+          res.destroy(new Error('bridge stream exceeded BRIDGE_MAX_BODY_BYTES'));
+          finish();
+          return false;
+        }
+        let flushed;
+        try { flushed = res.write(buf); } catch (e) { finish(); return false; }
+        if (flushed) return true;
+        // Slow visitor: hold the bridge frames until the socket drains
+        // instead of buffering a whole model reply in memory.
+        return new Promise(function(drained) {
+          function done(ok) {
+            res.removeListener('drain', onDrain);
+            res.removeListener('close', onClose);
+            drained(ok && !finished);
+          }
+          function onDrain() { done(true); }
+          function onClose() { done(false); }
+          res.once('drain', onDrain);
+          res.once('close', onClose);
+        });
+      },
+      onEnd: function() {
+        if (finished) return;
+        if (headSent) res.end();
+        else sendPreviewError(req, res, 502, 'Bridge Error', 'Localhost bridge stream ended before any response.');
+        finish();
+      },
+      onFailure: function(status, message) {
+        if (finished) return;
+        if (!headSent && !res.headersSent) {
+          sendPreviewError(req, res, status, status === 504 ? 'Bridge Timeout' : 'Bridge Error', message);
+        } else {
+          res.destroy(new Error(message));
+        }
+        finish();
+      }
+    };
+    cancel = bridge.enqueueStream(preview, task, config.bridgeStreamIdleTimeoutMs, handlers);
+    res.on('close', function() {
+      // Visitor went away mid-stream: drop the pending entry so the next
+      // bridge frame is refused and the bridge stops the local request.
+      if (!finished) { cancel(); finish(); }
+    });
+  });
 }
 
 module.exports = { proxyHttp: proxyHttp, proxyUpgrade: proxyUpgrade, proxyViaBridge: proxyViaBridge, sendPreviewError: sendPreviewError };

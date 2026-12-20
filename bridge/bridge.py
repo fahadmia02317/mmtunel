@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 stopping = threading.Event()
@@ -32,16 +33,21 @@ def server_request(method, path, token, body_obj=None, timeout=35):
         return res.status, raw
 
 
-def execute_task(task, local_host, local_port):
+def local_request_parts(task):
     body = base64.b64decode(task.get("bodyBase64") or "")
     headers = {}
     for key, value in (task.get("headers") or {}).items():
         low = key.lower()
-        if low in ("host", "connection", "content-length"):
+        if low in ("host", "connection", "content-length", "transfer-encoding", "keep-alive"):
             continue
         headers[key] = value
     if body or task.get("method") in ("POST", "PUT", "PATCH"):
         headers["Content-Length"] = str(len(body))
+    return body, headers
+
+
+def execute_task(task, local_host, local_port):
+    body, headers = local_request_parts(task)
     conn = http.client.HTTPConnection(local_host, local_port, timeout=30)
     try:
         conn.request(task.get("method") or "GET", task.get("path") or "/", body=body, headers=headers)
@@ -66,6 +72,64 @@ def execute_task(task, local_host, local_port):
         }
     finally:
         conn.close()
+
+
+STREAM_IDLE_TIMEOUT = 180
+STREAM_CHUNK_BYTES = 65536
+
+
+def execute_stream_task(task, preview_id, token, local_host, local_port):
+    """Streaming task (SSE / "stream": true): one long-lived chunked NDJSON
+    uplink, forwarding the local app's headers and every chunk as it arrives.
+    No total timeout, only a generous socket idle timeout."""
+    body, headers = local_request_parts(task)
+    parsed = urllib.parse.urlparse(SERVER)
+    conn_cls = http.client.HTTPSConnection if parsed.scheme == "https" else http.client.HTTPConnection
+    uplink = conn_cls(parsed.hostname, parsed.port, timeout=STREAM_IDLE_TIMEOUT)
+    local = http.client.HTTPConnection(local_host, local_port, timeout=STREAM_IDLE_TIMEOUT)
+    try:
+        uplink.putrequest("POST", "/api/temp-preview/" + preview_id + "/bridge/stream", skip_accept_encoding=True)
+        uplink.putheader("X-Bridge-Token", token)
+        uplink.putheader("X-Bridge-Req-Id", task.get("reqId") or "")
+        uplink.putheader("Content-Type", "application/x-ndjson")
+        uplink.putheader("Accept", "application/x-ndjson")
+        uplink.putheader("Transfer-Encoding", "chunked")
+        uplink.endheaders()
+
+        def send_frame(frame):
+            data = (json.dumps(frame) + "\n").encode("utf-8")
+            uplink.send(("%x\r\n" % len(data)).encode("ascii") + data + b"\r\n")
+
+        try:
+            local.request(task.get("method") or "GET", task.get("path") or "/", body=body, headers=headers)
+            res = local.getresponse()
+        except Exception:
+            send_frame({"type": "error", "status": 502,
+                        "message": "Bridge could not reach local app at " + local_host + ":" + str(local_port)})
+            uplink.send(b"0\r\n\r\n")
+            return
+        resp_headers = {}
+        for key, value in res.getheaders():
+            resp_headers[key.lower()] = value
+        send_frame({"type": "head", "status": res.status, "headers": resp_headers})
+        while True:
+            # read1 returns whatever one socket read produced, so SSE tokens
+            # are forwarded as they arrive instead of waiting for a full buffer.
+            chunk = res.read1(STREAM_CHUNK_BYTES)
+            if not chunk:
+                break
+            send_frame({"type": "chunk", "dataBase64": base64.b64encode(chunk).decode("ascii")})
+        send_frame({"type": "end"})
+        uplink.send(b"0\r\n\r\n")
+        try:
+            uplink.getresponse().read()
+        except Exception:
+            pass
+    except Exception as exc:
+        print("[bridge] stream failed: " + str(exc), file=sys.stderr)
+    finally:
+        local.close()
+        uplink.close()
 
 
 def worker(worker_no, preview_id, token, local_host, local_port):
@@ -102,6 +166,9 @@ def worker(worker_no, preview_id, token, local_host, local_port):
         except Exception:
             continue
         if not task:
+            continue
+        if task.get("stream"):
+            execute_stream_task(task, preview_id, token, local_host, local_port)
             continue
         result = execute_task(task, local_host, local_port)
         try:

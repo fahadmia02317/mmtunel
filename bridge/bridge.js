@@ -73,16 +73,25 @@ function serverRequest(method, pathName, bodyText, timeoutMs) {
   });
 }
 
+function localRequestParts(task) {
+  const body = Buffer.from(task.bodyBase64 || '', 'base64');
+  const headers = Object.assign({}, task.headers || {});
+  headers.host = localHost + ':' + localPort;
+  delete headers.connection;
+  delete headers['content-length'];
+  delete headers['transfer-encoding'];
+  delete headers['keep-alive'];
+  if (body.length > 0 || ['POST', 'PUT', 'PATCH'].indexOf(task.method) !== -1) {
+    headers['content-length'] = String(body.length);
+  }
+  return { body: body, headers: headers };
+}
+
 function executeTask(task) {
   return new Promise(function(resolve, reject) {
-    const body = Buffer.from(task.bodyBase64 || '', 'base64');
-    const headers = Object.assign({}, task.headers || {});
-    headers.host = localHost + ':' + localPort;
-    delete headers.connection;
-    delete headers['content-length'];
-    if (body.length > 0 || ['POST', 'PUT', 'PATCH'].indexOf(task.method) !== -1) {
-      headers['content-length'] = String(body.length);
-    }
+    const parts = localRequestParts(task);
+    const body = parts.body;
+    const headers = parts.headers;
     const req = http.request({
       hostname: localHost,
       port: localPort,
@@ -113,6 +122,109 @@ function executeTask(task) {
     });
     if (body.length > 0) req.write(body);
     req.end();
+  });
+}
+
+// Streaming task (SSE / "stream": true API calls): open one long-lived NDJSON
+// uplink to the tunnel and forward the local app's headers and every chunk
+// the moment they arrive. No total timeout - only a generous idle timeout -
+// so a minutes-long model reply is not cut off at 30s.
+const STREAM_IDLE_TIMEOUT_MS = 180000;
+const STREAM_CHUNK_BYTES = 65536;
+function executeStreamTask(task) {
+  return new Promise(function(resolve) {
+    const parts = localRequestParts(task);
+    let done = false;
+    let localReq = null;
+    let localRes = null;
+    function finish() {
+      if (done) return;
+      done = true;
+      resolve();
+    }
+    const uplink = lib.request({
+      protocol: serverUrl.protocol,
+      hostname: serverUrl.hostname,
+      port: serverUrl.port || (serverUrl.protocol === 'https:' ? 443 : 80),
+      method: 'POST',
+      path: '/api/temp-preview/' + previewId + '/bridge/stream',
+      headers: {
+        'x-bridge-token': token,
+        'x-bridge-req-id': task.reqId,
+        'content-type': 'application/x-ndjson',
+        accept: 'application/x-ndjson'
+      }
+    }, function(res) {
+      // Server sends headers (then pings) right away. A non-200 means the
+      // visitor is already gone or the request timed out: stop locally.
+      res.resume();
+      if (res.statusCode !== 200) {
+        console.error('[bridge] stream uplink refused (' + res.statusCode + '), stopping local request');
+        if (localRes) localRes.destroy();
+        if (localReq) localReq.destroy();
+      }
+      res.on('end', finish);
+      res.on('error', finish);
+    });
+    uplink.on('socket', function(socket) { if (socket.setNoDelay) socket.setNoDelay(true); });
+    uplink.setTimeout(STREAM_IDLE_TIMEOUT_MS, function() { uplink.destroy(new Error('stream uplink idle timeout')); });
+    uplink.on('error', function(err) {
+      if (!done) console.error('[bridge] stream uplink failed: ' + err.message);
+      if (localRes) localRes.destroy();
+      if (localReq) localReq.destroy();
+      finish();
+    });
+    uplink.on('close', finish);
+    function sendFrame(frame) {
+      if (uplink.destroyed || uplink.writableEnded) return false;
+      return uplink.write(JSON.stringify(frame) + '\n');
+    }
+    function sendErrorAndClose(status, message) {
+      sendFrame({ type: 'error', status: status, message: message });
+      uplink.end();
+    }
+
+    localReq = http.request({
+      hostname: localHost,
+      port: localPort,
+      method: task.method || 'GET',
+      path: task.path || '/',
+      headers: parts.headers
+    }, function(res) {
+      localRes = res;
+      sendFrame({ type: 'head', status: res.statusCode || 502, headers: res.headers || {} });
+      res.on('data', function(chunk) {
+        for (let i = 0; i < chunk.length; i += STREAM_CHUNK_BYTES) {
+          const flushed = sendFrame({
+            type: 'chunk',
+            dataBase64: chunk.slice(i, i + STREAM_CHUNK_BYTES).toString('base64')
+          });
+          if (!flushed && !uplink.destroyed) {
+            // Uplink slower than the local app: pause instead of buffering
+            // the whole reply in memory.
+            res.pause();
+            uplink.once('drain', function() { res.resume(); });
+          }
+        }
+      });
+      res.on('end', function() {
+        sendFrame({ type: 'end' });
+        uplink.end();
+      });
+      res.on('error', function(err) {
+        sendErrorAndClose(502, 'Local app stream failed (' + (err.code || err.message) + ')');
+      });
+    });
+    localReq.setTimeout(STREAM_IDLE_TIMEOUT_MS, function() {
+      localReq.destroy(new Error('local app stream idle timeout'));
+    });
+    localReq.on('error', function(err) {
+      if (done || uplink.destroyed || uplink.writableEnded) { finish(); return; }
+      sendErrorAndClose(502, 'Bridge could not reach local app at ' + localHost + ':' + localPort +
+        ' (' + (err.code || err.message) + ')');
+    });
+    if (parts.body.length > 0) localReq.write(parts.body);
+    localReq.end();
   });
 }
 
@@ -148,6 +260,7 @@ async function worker(workerNo) {
       continue;
     }
     if (!task) continue;
+    if (task.stream) { await executeStreamTask(task); continue; }
     const result = await executeTask(task);
     try {
       const posted = await serverRequest('POST', '/api/temp-preview/' + previewId + '/bridge/result', JSON.stringify(result), 35000);

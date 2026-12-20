@@ -10,7 +10,8 @@
     "smoke": "node scripts/smoke-test.js",
     "test": "node scripts/smoke-test.js",
     "smoke:localhost": "node scripts/localhost-smoke.js",
-    "test:persistence": "node scripts/persistence-test.js"
+    "test:persistence": "node scripts/persistence-test.js",
+    "test:streaming": "node scripts/streaming-test.js"
   },
   "engines": {
     "node": ">=18.17"

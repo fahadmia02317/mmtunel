@@ -131,3 +131,28 @@ npm run smoke:localhost
 ```
 
 This starts a dummy local target, creates a localhost preview through the API, starts the Node bridge, verifies a visitor request is proxied through it, checks wrong-token `401`, bridge-offline `502`, and expiry cleanup. The Python client implements the same protocol.
+
+## Streaming responses (SSE, local AI models)
+
+Bridge responses stream chunk by chunk when the visitor request asks for
+Server-Sent Events (`Accept: text/event-stream`) or is a JSON API call with
+`"stream": true` — the shape LM Studio, Ollama, vLLM and other
+OpenAI-compatible local servers use. The bridge client opens one long-lived
+NDJSON uplink (`POST /api/temp-preview/:id/bridge/stream`, same bridge-token
+auth) and forwards the local app's headers and every chunk as they arrive, so
+the first token reaches the visitor immediately instead of after the whole
+reply.
+
+Streams have no total-duration cap: `BRIDGE_STREAM_IDLE_TIMEOUT_MS`
+(default 120000) is an idle timeout reset on every chunk. Total streamed
+bytes stay capped at `BRIDGE_MAX_BODY_BYTES`. Note that a hosting platform
+can still impose its own ceiling — for example a serverless function
+duration limit — and bridge state is process-local, so a single instance
+(VPS/Docker) is the reliable setup for long streams.
+
+Everything else keeps the original buffered request/result path, and old
+bridge clients still work: if a client ignores the streaming flag and posts
+one buffered result, the server delivers that. To get streaming, re-download
+`bridge.js` (or `bridge.py`) from the tunnel server.
+
+Verify locally with `npm run test:streaming`.

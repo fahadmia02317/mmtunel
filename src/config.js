@@ -53,6 +53,10 @@ const config = {
   bridgePollTimeoutMs: int(process.env.BRIDGE_POLL_TIMEOUT_MS, 25000),
   bridgeRequestTimeoutMs: int(process.env.BRIDGE_REQUEST_TIMEOUT_MS, 30000),
   bridgeMaxBodyBytes: int(process.env.BRIDGE_MAX_BODY_BYTES, 10485760),
+  // Streaming (SSE) bridge responses use an idle timeout, reset on every
+  // chunk, instead of bridgeRequestTimeoutMs: a model reply may legitimately
+  // run for minutes as long as tokens keep arriving.
+  bridgeStreamIdleTimeoutMs: int(process.env.BRIDGE_STREAM_IDLE_TIMEOUT_MS, 120000),
   storageBackend: String(process.env.STORAGE_BACKEND || 'sqlite').toLowerCase(),
   sqlitePath: process.env.SQLITE_PATH || path.join(process.cwd(), 'data', 'previews.sqlite'),
   databaseUrl: process.env.DATABASE_URL || '',

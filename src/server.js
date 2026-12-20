@@ -281,6 +281,76 @@ async function handleBridgeResult(req, res, subdomain, urlObj) {
   sendJson(res, 200, { ok: ok });
 }
 
+// Streaming bridge uplink: the bridge client opens ONE long-lived POST per
+// streaming visitor request and writes NDJSON frames as the local app emits
+// bytes (head / chunk / end / error, see src/bridge.js). Frames are written
+// to the visitor response immediately; nothing is buffered here beyond a
+// single partial line. Same bridge-token auth, TTL and isolation as poll and
+// result: the token is checked against this preview, and reqId must name a
+// pending streaming request of this same preview.
+const BRIDGE_STREAM_MAX_LINE_BYTES = 2097152;
+async function handleBridgeStream(req, res, subdomain, urlObj) {
+  const entry = await getBridgeEntry(req, urlObj, subdomain);
+  const reqId = String(req.headers['x-bridge-req-id'] || urlObj.searchParams.get('reqId') || '');
+  if (!reqId) throw validate.httpError(400, 'x-bridge-req-id header is required');
+  if (!bridge.hasPendingStream(entry, reqId)) {
+    throw validate.httpError(404, 'no pending streaming request with that reqId (already finished, timed out, or on another instance)');
+  }
+  bridge.streamStarted(entry);
+  res.writeHead(200, {
+    'content-type': 'application/x-ndjson',
+    'cache-control': 'no-store',
+    'x-accel-buffering': 'no'
+  });
+  if (res.flushHeaders) res.flushHeaders();
+  if (res.socket && res.socket.setNoDelay) res.socket.setNoDelay(true);
+  let settled = false;
+  const heartbeat = setInterval(function() {
+    bridge.touch(entry);
+    // Visitor left or the stream went idle: stop holding this uplink open.
+    if (!settled && !bridge.hasPendingStream(entry, reqId)) { req.destroy(); return; }
+    try { res.write('{"type":"ping"}\n'); } catch (e) {}
+  }, 15000);
+  if (heartbeat.unref) heartbeat.unref();
+  let buffer = '';
+  try {
+    req.setEncoding('utf8');
+    for await (const piece of req) {
+      buffer += piece;
+      if (buffer.length > BRIDGE_STREAM_MAX_LINE_BYTES && buffer.indexOf('\n') === -1) {
+        throw validate.httpError(413, 'bridge stream frame too large');
+      }
+      let newline;
+      while ((newline = buffer.indexOf('\n')) !== -1) {
+        const line = buffer.slice(0, newline).trim();
+        buffer = buffer.slice(newline + 1);
+        if (!line) continue;
+        if (line.length > BRIDGE_STREAM_MAX_LINE_BYTES) throw validate.httpError(413, 'bridge stream frame too large');
+        let frame;
+        try { frame = JSON.parse(line); } catch (e) { throw validate.httpError(400, 'invalid NDJSON frame'); }
+        if (frame.reqId && frame.reqId !== reqId) throw validate.httpError(400, 'frame reqId does not match x-bridge-req-id');
+        const outcome = await bridge.streamFrame(entry, reqId, frame);
+        if (outcome === 'invalid') throw validate.httpError(400, 'invalid bridge stream frame: ' + String(frame.type || ''));
+        if (outcome !== 'ok') { settled = true; buffer = ''; break; }
+      }
+      if (settled) break;
+    }
+  } catch (err) {
+    // Uplink died, or a bad/oversized frame. If the visitor is still waiting,
+    // fail the stream below; the bridge only needs a plain close.
+    if (!settled && err && err.statusCode) {
+      try { res.write(JSON.stringify({ type: 'error', error: err.message }) + '\n'); } catch (e) {}
+    }
+  } finally {
+    clearInterval(heartbeat);
+    if (!settled) bridge.streamDisconnected(entry, reqId);
+    bridge.streamEnded(entry);
+    if (!res.writableEnded) {
+      try { res.end('{"type":"done"}\n'); } catch (e) { res.destroy(); }
+    }
+  }
+}
+
 async function handleRequest(req, res) {
   const host = getHost(req);
   const subdomain = extractPreviewSubdomain(host);
@@ -330,6 +400,8 @@ async function handleRequest(req, res) {
     if (bridgePollMatch && req.method === 'GET') { await handleBridgePoll(req, res, bridgePollMatch[1], urlObj); return; }
     const bridgeResultMatch = pathname.match(/^\/api\/temp-preview\/([a-z0-9-]+)\/bridge\/result$/i);
     if (bridgeResultMatch && req.method === 'POST') { await handleBridgeResult(req, res, bridgeResultMatch[1], urlObj); return; }
+    const bridgeStreamMatch = pathname.match(/^\/api\/temp-preview\/([a-z0-9-]+)\/bridge\/stream$/i);
+    if (bridgeStreamMatch && req.method === 'POST') { await handleBridgeStream(req, res, bridgeStreamMatch[1], urlObj); return; }
     if (req.method === 'POST' && pathname === '/api/temp-preview') { await handleCreatePreview(req, res); return; }
     if (req.method === 'GET' && pathname === '/api/temp-previews') { await handleListPreviews(req, res); return; }
     const m = pathname.match(/^\/api\/temp-preview\/([a-z0-9-]+)$/i);
